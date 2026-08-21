@@ -1,0 +1,15 @@
+kind: port.opened.private
+severity: low
+reversibility: refused
+
+HEADLINE
+Your PostgreSQL database is now reachable from other machines on this network.
+
+DETAIL
+A new listening port appeared: postgres listening on tcp port 5432, bound to 10.0.0.5. Nothing was listening there before.
+
+BLAST
+Anything else on this private network can connect to it, though the public internet still cannot.
+
+FIX HINT
+Stop or reconfigure whatever is listening on tcp/5432 so it no longer binds to 10.0.0.5 — for example, change its config to bind to 127.0.0.1 and restart it.

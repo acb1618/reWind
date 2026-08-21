@@ -1,0 +1,15 @@
+kind: identity.group_members_changed
+severity: critical
+reversibility: refused
+
+HEADLINE
+Who belongs to the group sudo changed.
+
+DETAIL
+sudo: members changed from [root,alice] to [root,alice,mallory].
+
+BLAST
+Everyone now in this group has whatever access it grants; anyone removed from it has just lost that access.
+
+FIX HINT
+gpasswd -M root,alice sudo

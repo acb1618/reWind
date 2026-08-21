@@ -1,0 +1,5 @@
+[
+  {"unit":"sshd.service","load":"loaded","active":"active","sub":"running","description":"OpenSSH server daemon"},
+  {"unit":"cron.service","load":"loaded","active":"active","sub":"running","description":"Regular background program processing daemon"},
+  {"unit":"bluetooth.service","load":"loaded","active":"inactive","sub":"dead","description":"Bluetooth service"}
+]

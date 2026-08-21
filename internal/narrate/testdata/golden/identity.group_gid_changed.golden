@@ -1,0 +1,15 @@
+kind: identity.group_gid_changed
+severity: medium
+reversibility: refused
+
+HEADLINE
+The group deploy was given a different numeric ID.
+
+DETAIL
+deploy: gid changed from 1001 to 1050.
+
+BLAST
+Files group-owned by the old gid no longer belong to this group's name; permission checks that rely on group membership may now behave differently.
+
+FIX HINT
+groupmod -g 1001 deploy

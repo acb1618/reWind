@@ -1,0 +1,15 @@
+kind: identity.user_removed
+severity: high
+reversibility: refused
+
+HEADLINE
+The user account olduser was deleted.
+
+DETAIL
+olduser: existed with uid 1002, home /home/olduser, no longer exists.
+
+BLAST
+Anything still running as this user, owned by this uid, or scheduled to log in as them will start failing.
+
+FIX HINT
+rewind refuses to recreate a deleted account automatically — recreate it by hand with useradd, matching the original uid if it matters.

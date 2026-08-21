@@ -1,0 +1,15 @@
+kind: config.created
+severity: medium
+reversibility: risky
+
+HEADLINE
+A new config file appeared: /etc/nginx/conf.d/app.conf.
+
+DETAIL
+/etc/nginx/conf.d/app.conf: did not exist before, now present (512 bytes, mode 0644).
+
+BLAST
+Whatever reads this file — a service, a cron job, a startup script — will now see settings that didn't exist a moment ago.
+
+FIX HINT
+rm /etc/nginx/conf.d/app.conf (only if you're sure nothing else created it on purpose since this snapshot).

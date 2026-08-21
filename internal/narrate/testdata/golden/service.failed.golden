@@ -1,0 +1,15 @@
+kind: service.failed
+severity: high
+reversibility: risky
+
+HEADLINE
+app has crashed and systemd marked it failed.
+
+DETAIL
+app.service: was active, is now failed.
+
+BLAST
+It stopped doing its job and will not restart on its own unless it is configured to.
+
+FIX HINT
+journalctl -u app.service to see why, then systemctl restart app.service once the cause is fixed.

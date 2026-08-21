@@ -1,0 +1,15 @@
+kind: identity.shell_changed
+severity: low
+reversibility: refused
+
+HEADLINE
+The user deploy now logs in with a different shell.
+
+DETAIL
+deploy: shell changed from /bin/bash to /usr/bin/zsh.
+
+BLAST
+This changes what runs when this user opens an interactive session; it does not by itself change whether they can log in.
+
+FIX HINT
+usermod -s /bin/bash deploy

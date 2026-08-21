@@ -1,0 +1,15 @@
+kind: firewall.flushed
+severity: critical
+reversibility: refused
+
+HEADLINE
+Every rule in the iptables firewall was removed at once.
+
+DETAIL
+the iptables firewall: had 42 rule(s), now has none.
+
+BLAST
+Whatever those rules were blocking is now allowed through, subject only to the chain's default policy — this is the single widest-open change a firewall can make.
+
+FIX HINT
+Restore the previous rules by hand with ufw/nft/iptables, or reapply your firewall's saved configuration file.

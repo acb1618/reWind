@@ -1,0 +1,15 @@
+kind: identity.login_enabled
+severity: high
+reversibility: refused
+
+HEADLINE
+The account daemon can log in now — it couldn't before.
+
+DETAIL
+daemon: shell changed from /usr/sbin/nologin to /bin/bash, which can now be used to log in.
+
+BLAST
+Whoever has this account's password or an SSH key for it can now open an interactive session on this machine.
+
+FIX HINT
+usermod -s /usr/sbin/nologin daemon

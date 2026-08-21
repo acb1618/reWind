@@ -1,0 +1,15 @@
+kind: service.removed
+severity: high
+reversibility: refused
+
+HEADLINE
+The background service legacy-agent is gone.
+
+DETAIL
+legacy-agent.service: was present with state active/enabled, no longer exists.
+
+BLAST
+Whatever that service used to do is no longer running and cannot be started with systemctl until it is reinstalled.
+
+FIX HINT
+rewind cannot recreate a deleted unit file — reinstall the package or restore the unit file that provided it.

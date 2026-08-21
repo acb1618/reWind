@@ -1,0 +1,15 @@
+kind: identity.sudoer_added
+severity: critical
+reversibility: refused
+
+HEADLINE
+A new sudo rules file appeared: /etc/sudoers.d/deploy.
+
+DETAIL
+/etc/sudoers.d/deploy: did not exist before, now present.
+
+BLAST
+Whatever this file grants, someone can now run as root — or as whatever user it names — without needing that user's own password.
+
+FIX HINT
+rm /etc/sudoers.d/deploy

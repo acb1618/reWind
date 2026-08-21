@@ -1,0 +1,15 @@
+kind: package.version_changed
+severity: medium
+reversibility: refused
+
+HEADLINE
+org.mozilla.firefox is now coming from a different source, at the same version.
+
+DETAIL
+org.mozilla.firefox: origin moved from flathub to flathub-beta (branch stable → stable), version unchanged at 128.0.
+
+BLAST
+Future updates to this package will come from the new source, which may sign, build, or vet its releases differently than the old one did.
+
+FIX HINT
+flatpak install --reinstall org.mozilla.firefox if the previous origin, flathub, was the one you wanted.

@@ -1,0 +1,15 @@
+kind: identity.ssh_key_removed
+severity: high
+reversibility: refused
+
+HEADLINE
+An SSH key can no longer log in as deploy.
+
+DETAIL
+deploy authorized_keys: a ssh-rsa key was removed, fingerprint SHA256:def456.
+
+BLAST
+Whoever used to log in with this key is now locked out until a working key is added back.
+
+FIX HINT
+rewind only ever stored this key's fingerprint, never its bytes — the person who holds the matching private key needs to re-add their own public key by hand.

@@ -1,0 +1,15 @@
+kind: firewall.rule_added
+severity: medium
+reversibility: safe
+
+HEADLINE
+A new firewall rule was added: ALLOW IN Anywhere on eth0 to 0.0.0.0/0 port 22 proto tcp
+
+DETAIL
+ALLOW IN Anywhere on eth0 to 0.0.0.0/0 port 22 proto tcp: did not exist before, now active.
+
+BLAST
+Traffic matching this rule is now allowed or blocked according to what the rule says, where before it fell through to whatever came after it.
+
+FIX HINT
+ufw delete ALLOW IN Anywhere on eth0 to 0.0.0.0/0 port 22 proto tcp (or the equivalent nft/iptables delete for a non-ufw backend).

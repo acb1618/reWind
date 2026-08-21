@@ -1,0 +1,15 @@
+kind: service.added
+severity: high
+reversibility: risky
+
+HEADLINE
+A new background service called cryptominer appeared on this machine.
+
+DETAIL
+cryptominer.service: did not exist before, now present with state active/enabled.
+
+BLAST
+It is set to start automatically on every future boot, not just this once.
+
+FIX HINT
+systemctl disable --now cryptominer.service

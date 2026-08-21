@@ -1,0 +1,15 @@
+kind: firewall.rules_reordered
+severity: medium
+reversibility: risky
+
+HEADLINE
+The order of firewall rules changed in filter INPUT.
+
+DETAIL
+filter INPUT: the same rules are present, but they now run in a different order.
+
+BLAST
+A firewall matches the first rule that fits, so this can change what actually happens to traffic even though no rule's text changed.
+
+FIX HINT
+Re-sequence the chain by hand with nft or iptables to restore the previous rule order — there is no single command for this.

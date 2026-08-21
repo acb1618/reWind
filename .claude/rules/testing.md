@@ -1,0 +1,71 @@
+# Testing rules
+
+`test/vm` is the real-VM integration harness for Step 10, gated behind
+`-tags=integration` (`make integration`) so `go test ./...` never needs
+QEMU/KVM. It boots real Ubuntu 22.04/24.04 guests, installs the binary
+this checkout just built, and drives it exactly as an operator would.
+
+- **Every new `ChangeKind` requires a matching VM scenario before
+  merge.** If a change adds or extends a `model.ChangeKind`, `test/vm`
+  must gain (or an existing scenario must be extended to cover) a real
+  provision → snapshot → mutate → snapshot → detect → revert → assert
+  scenario exercising it on a real box, not just a unit-level fixture.
+  This is what keeps the diff taxonomy honest against real system
+  behavior, not only `internal/model`'s own tables.
+- **The ten scenarios and what each proves:**
+  - S1 (nginx `server_name` change) — the baseline detect + revert +
+    reload path every later scenario builds on.
+  - S2 (a bare `redis-server` bound to `0.0.0.0`) — CRITICAL port
+    exposure, revert refused, the manual `fix_hint` is proven to
+    actually close the exposure. Runs a plain process rather than a
+    Docker container: the ports facet keys off the listening socket,
+    not off Docker, so this is a deliberate substitution, not a gap.
+  - S3 (a root `/etc/crontab` entry) — cron facet detect + revert.
+  - S4 (a new user + a sudoers.d file) — REFUSED user creation versus
+    a separately revertable sudoers entry, asserted independently
+    against each change id, not as one bundled refusal.
+  - S5 (`iptables -F` after `ufw` is configured) — REFUSED, not
+    auto-reverted: `KindFirewallFlushed` discards individual rule text
+    on collapse, so there is nothing to replay. The manual fix
+    (`ufw reload`) is proven to actually reprogram the kernel table.
+    This scenario does not assert "connectivity is cut, then
+    restored" — ufw's deny logic lives in rules jumped to from the
+    built-in INPUT chain, whose underlying policy stays ACCEPT, so a
+    flush removes the *denial* rather than an allow rule and the box
+    stays reachable throughout (which is exactly why the kind is
+    CRITICAL: the flush opens the box, it does not lock anyone out).
+  - S6 (nginx broken twice) — rail 6 (validate before reload) blocks a
+    revert whose candidate content is itself invalid, leaving the
+    on-disk file and the running service untouched.
+  - S7 (`PermitRootLogin no`, unconfirmed) — rail 7 (the confirm
+    window plus the boot-time reconcile unit) rolls the change back
+    on its own; runs at `config.MinConfirmWindow` (10s), the shortest
+    window the codebase allows, not the real 60s default, so the
+    suite doesn't spend minutes waiting out timers.
+  - S8 (planted secrets across a real VM's real store) — pulls the
+    whole store off the guest and runs the same scan-every-surface
+    technique `test/secretgate` uses in-process (reimplemented
+    standalone in `test/vm/secrets_scan.go`, since the original is
+    `*testing.T`-coupled test code), plus an independent live
+    `rewind doctor --show-redactions` check on the guest itself.
+  - S9 (disk filled to real capacity) — asserts today's actual
+    graceful-degradation behavior (logged failure, exit 0, no crash,
+    store stays uncorrupted, host stays reachable), not the
+    "prune-then-read-only" mechanism `architecture.md` describes
+    aspirationally — no free-space-floor code exists in
+    `internal/store` yet. Building that mechanism is a separate,
+    undecided piece of future work, not something this step added.
+  - S10 (a corrupted loose git object) — `rewind doctor --repair`
+    detects it, quarantines the store to `store.corrupt.<timestamp>`
+    (never deleted), and starts a fresh one. This is the capability
+    that motivated adding `doctor --repair` in this same step; see
+    `internal/store/repair.go`.
+- **CI gate names, exactly as they appear in
+  `.github/workflows/ci.yml` and `.github/workflows/soak.yml`:**
+  `lint`, `test`, `secret-gate`, `revert-rails`, `vm-integration`
+  (per-PR, both Ubuntu versions), and `24h-soak` (nightly schedule
+  only, gated behind `REWIND_VM_SOAK=1` so a per-PR run of
+  `test/vm`'s own test binary skips `TestSoak_24Hour` instantly
+  instead of running a day-long test on every pull request).
+- **Removing or weakening any of these gates requires a superseding
+  ADR**, the same rule every other gate in this repo follows.

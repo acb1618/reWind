@@ -1,0 +1,15 @@
+kind: firewall.policy_changed
+severity: critical
+reversibility: risky
+
+HEADLINE
+The default rule for filter INPUT changed to accept.
+
+DETAIL
+filter INPUT: default policy moved from drop to accept.
+
+BLAST
+This decides what happens to any packet that no specific rule matches — moving it to accept can open this machine up wider than removing any single rule would.
+
+FIX HINT
+iptables -P INPUT drop (or the nft equivalent) to restore the previous default.

@@ -1,0 +1,15 @@
+kind: config.modified
+severity: medium
+reversibility: safe
+
+HEADLINE
+/etc/nginx/nginx.conf was edited.
+
+DETAIL
+/etc/nginx/nginx.conf: content changed (size 2048 → 2101).
+
+BLAST
+Whatever reads this file will behave according to the new settings the next time it starts or reloads.
+
+FIX HINT
+rewind revert --change <id> will restore the previous file content and validate it before touching anything, if the content was stored.

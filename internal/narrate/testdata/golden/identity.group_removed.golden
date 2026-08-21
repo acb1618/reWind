@@ -1,0 +1,15 @@
+kind: identity.group_removed
+severity: medium
+reversibility: refused
+
+HEADLINE
+The group oldteam was deleted.
+
+DETAIL
+oldteam: existed with gid 1050 and members: alice,bob, no longer exists.
+
+BLAST
+Any file or permission that referred to this group by name will now fail to resolve it.
+
+FIX HINT
+groupadd -g 1050 oldteam

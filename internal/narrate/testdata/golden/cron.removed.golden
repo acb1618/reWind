@@ -1,0 +1,15 @@
+kind: cron.removed
+severity: medium
+reversibility: risky
+
+HEADLINE
+A scheduled job disappeared: a scheduled job running as www-data.
+
+DETAIL
+Entry gone, schedule 0 3 * * *, command: /usr/local/bin/backup.sh. It used to run automatically and no longer does.
+
+BLAST
+Whatever that job used to do on its schedule — a backup, a cleanup, a report — is no longer happening.
+
+FIX HINT
+Re-add this line to www-data's crontab (crontab -u www-data -e): 0 3 * * * /usr/local/bin/backup.sh

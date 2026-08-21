@@ -1,0 +1,15 @@
+kind: identity.uid_changed
+severity: critical
+reversibility: refused
+
+HEADLINE
+The user deploy was given a different numeric ID.
+
+DETAIL
+deploy: uid changed from 1001 to 0.
+
+BLAST
+This account now has uid 0 — full root — regardless of what its username suggests.
+
+FIX HINT
+usermod -u 1001 deploy

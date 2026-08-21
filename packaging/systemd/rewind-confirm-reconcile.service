@@ -1,0 +1,45 @@
+# Undoes any change that was applied behind a confirmation window and
+# never confirmed, after the machine has restarted.
+#
+# `rewind revert --apply` arms a systemd transient timer for a change
+# that could cut an operator off from the machine — an SSH setting, an
+# authorized_keys file, a firewall rule. That timer does not survive a
+# reboot, and rebooting is the first thing an operator does when they
+# can no longer reach the box. Without this unit the lockout guard
+# would be missing in the single scenario it exists for. It also backs
+# up the case where the applying process is killed mid-window, which
+# rewind.service's OOMScoreAdjust=750 deliberately invites.
+#
+# See ADR-0002 rail 7 and .claude/rules/revert.md.
+[Unit]
+Description=rewind: undo unconfirmed changes left over from before a restart
+After=local-fs.target
+# The rollback rewrites sshd's configuration and authorized_keys, so it
+# has to finish before sshd reads them. Both spellings are listed
+# because the unit name differs by distribution; an absent one is
+# simply ignored.
+Before=sshd.service ssh.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rewind rollback --expired
+# Exits 0 whenever it has done what it could, the same posture
+# rewind-snapshot.service takes: a rewind having a bad day must never
+# make `systemctl is-failed` report the box as unhealthy. A window it
+# could not fully undo is reported on stdout and its journal is left in
+# place for a human.
+SuccessExitStatus=0
+
+Nice=10
+TasksMax=64
+
+# Deliberately NOT carrying ProtectHome=yes, unlike the other units.
+# This one restores authorized_keys under a user's home by design, and
+# it runs at the moment an operator has already lost access — the worst
+# possible time to discover that a hardening flag blocked the one thing
+# that would let them back in.
+PrivateTmp=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

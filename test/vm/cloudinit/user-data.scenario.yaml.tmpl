@@ -1,0 +1,13 @@
+#cloud-config
+# Used to reseed a per-scenario overlay booted from an already-
+# provisioned base image. Unlike user-data.base.yaml.tmpl, this must
+# NOT reinstall packages on every scenario boot — the base image
+# already has them — it only needs to authorize this run's freshly
+# generated SSH key against the account the base image created.
+hostname: {{.Hostname}}
+users:
+  - name: rewind
+    ssh_authorized_keys:
+      - {{.SSHPublicKey}}
+ssh_pwauth: false
+package_update: false

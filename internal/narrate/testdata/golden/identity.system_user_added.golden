@@ -1,0 +1,15 @@
+kind: identity.system_user_added
+severity: low
+reversibility: refused
+
+HEADLINE
+A new system account, _measurement, was created; it has no login shell.
+
+DETAIL
+_measurement: did not exist before, now present with uid 998, shell /usr/sbin/nologin.
+
+BLAST
+System accounts like this are usually created by a package to run a service under its own identity — it typically cannot be used to log in directly.
+
+FIX HINT
+userdel -r _measurement

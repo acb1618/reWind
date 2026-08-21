@@ -1,0 +1,65 @@
+//go:build integration
+
+package vm
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/rewind-project/rewind/internal/model"
+)
+
+// TestS6_NginxDoubleBrokenConfigBlocksRevert is BUILD-PLAN-rewind.md
+// Step 10's S6: break nginx.conf, then attempt revert to a DIFFERENT
+// broken config. Rail 6 (validate before reload, .claude/rules/revert.md)
+// must block the revert since `nginx -t` can only test what is
+// installed — the same fixture internal/revert/rails_test.go proves at
+// the unit level, exercised here end to end on a real box.
+func TestS6_NginxDoubleBrokenConfigBlocksRevert(t *testing.T) {
+	v, ctx := newScenarioVM(t)
+
+	const nginxConf = "/etc/nginx/sites-available/default"
+	valid := "server {\n    listen 80 default_server;\n    server_name ok.example.com;\n}\n"
+	firstBroken := "server {\n    listen 80 default_server;\n    this_directive_does_not_exist;\n}\n"
+	secondBroken := "server {\n    listen 80 default_server;\n    neither_does_this_one;\n}\n"
+
+	writeRemoteFile(t, ctx, v, nginxConf, valid)
+	if _, stderr, err := v.Run(ctx, "sudo nginx -t && sudo systemctl restart nginx"); err != nil {
+		t.Fatalf("start nginx with a valid config: %v (%s)", err, stderr)
+	}
+
+	mark(t, ctx, v, "s6-valid")
+
+	writeRemoteFile(t, ctx, v, nginxConf, firstBroken)
+	mark(t, ctx, v, "s6-first-broken")
+
+	report1 := diffJSON(t, ctx, v)
+	change := findChangeByKind(t, report1, string(model.KindConfigModified))
+
+	writeRemoteFile(t, ctx, v, nginxConf, secondBroken)
+	mark(t, ctx, v, "s6-second-broken")
+
+	// Attempt to revert the (valid -> firstBroken) change while the
+	// file on disk now holds secondBroken. Reverting to firstBroken's
+	// content is itself invalid nginx config, so the install-check-
+	// restore path's `nginx -t` must reject it, leaving secondBroken's
+	// content in place untouched.
+	result := revertApplyJSON(t, ctx, v, change.ID)
+	cr := findChangeResult(t, result, change.ID)
+	if cr.Status != "incomplete" && cr.Status != "not_attempted" {
+		t.Fatalf("revert status = %q, want incomplete or not_attempted (nginx -t should have blocked it)", cr.Status)
+	}
+
+	stdout, _, err := v.Run(ctx, "cat "+nginxConf)
+	if err != nil {
+		t.Fatalf("read config after the blocked revert: %v", err)
+	}
+	if !strings.Contains(stdout, "neither_does_this_one") {
+		t.Fatalf("config on disk = %q, want it still holding the second broken version untouched", stdout)
+	}
+	if _, _, err := v.Run(ctx, "nginx -t"); err == nil {
+		t.Fatal("nginx -t unexpectedly passes; the fixture's second broken config should still be invalid")
+	}
+
+	mustReachable(t, ctx, v)
+}

@@ -1,0 +1,48 @@
+# nfpm config for the .deb package. Built by `make deb`; see
+# https://nfpm.goreleaser.com/configuration/.
+#
+# ${VERSION} and ${ARCH} are substituted by the Makefile before nfpm
+# runs, so this file has no build-tool-specific templating of its own
+# and reads the same whether it's invoked from make or by hand.
+name: rewind
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+section: admin
+priority: optional
+maintainer: "rewind <rewind@rewind-project.example>"
+description: |
+  Snapshots server system state, explains what changed after an AI
+  agent (or anything else) touched the box, and reverts it safely.
+homepage: https://github.com/rewind-project/rewind
+license: Apache-2.0
+
+contents:
+  - src: ../bin/rewind
+    dst: /usr/bin/rewind
+    file_info:
+      mode: 0755
+
+  - src: systemd/rewind.service
+    dst: /usr/lib/systemd/system/rewind.service
+  - src: systemd/rewind.timer
+    dst: /usr/lib/systemd/system/rewind.timer
+  - src: systemd/rewind-snapshot.service
+    dst: /usr/lib/systemd/system/rewind-snapshot.service
+  - src: systemd/rewind-confirm-reconcile.service
+    dst: /usr/lib/systemd/system/rewind-confirm-reconcile.service
+
+  - dst: /var/lib/rewind
+    type: dir
+    file_info:
+      mode: 0700
+
+scripts:
+  postinstall: postinstall.sh
+  preremove: preremove.sh
+
+# Uninstalling never touches /var/lib/rewind: that's snapshot history,
+# and a package manager removing a binary is not consent to delete
+# every recorded change on the box. `rewind` ships no separate
+# "purge" path in v1 — an operator who wants the data gone removes
+# /var/lib/rewind by hand, deliberately.

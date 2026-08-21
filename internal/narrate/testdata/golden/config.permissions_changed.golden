@@ -1,0 +1,15 @@
+kind: config.permissions_changed
+severity: critical
+reversibility: safe
+
+HEADLINE
+Who can read or write /etc/ssh/sshd_config changed.
+
+DETAIL
+/etc/ssh/sshd_config: mode 0600 → 0644, owner 0:0 → 0:0.
+
+BLAST
+This can widen or narrow who on this machine is able to read secrets in the file or tamper with the settings it holds.
+
+FIX HINT
+chmod 0600 /etc/ssh/sshd_config && chown 0:0 /etc/ssh/sshd_config

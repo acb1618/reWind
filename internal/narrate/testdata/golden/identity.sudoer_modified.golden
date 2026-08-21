@@ -1,0 +1,15 @@
+kind: identity.sudoer_modified
+severity: critical
+reversibility: refused
+
+HEADLINE
+The sudo rules in /etc/sudoers were edited.
+
+DETAIL
+/etc/sudoers: content changed.
+
+BLAST
+Who can run what as root through sudo, on this machine, may be different now than it was a moment ago.
+
+FIX HINT
+visudo -c -f /etc/sudoers after restoring its previous content, so a bad edit can never be left active.

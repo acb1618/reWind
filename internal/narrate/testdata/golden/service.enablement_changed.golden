@@ -1,0 +1,15 @@
+kind: service.enablement_changed
+severity: low
+reversibility: risky
+
+HEADLINE
+How app starts on boot has changed.
+
+DETAIL
+app.service: boot behaviour changed from static to indirect.
+
+BLAST
+This affects whether and how it comes up on the next reboot, without changing whether it's running right now.
+
+FIX HINT
+systemctl enable --now app.service or systemctl disable --now app.service, whichever restores the previous behaviour.

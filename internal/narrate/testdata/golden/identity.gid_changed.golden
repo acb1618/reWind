@@ -1,0 +1,15 @@
+kind: identity.gid_changed
+severity: high
+reversibility: refused
+
+HEADLINE
+The user deploy was moved to a different primary group.
+
+DETAIL
+deploy: gid changed from 1001 to 0.
+
+BLAST
+Files this user creates from now on will be group-owned differently, and group-based permission checks may pass or fail where they didn't before.
+
+FIX HINT
+usermod -g 1001 deploy

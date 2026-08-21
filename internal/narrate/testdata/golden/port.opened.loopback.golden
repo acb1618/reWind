@@ -1,0 +1,15 @@
+kind: port.opened.loopback
+severity: low
+reversibility: refused
+
+HEADLINE
+A program called "php-fpm" started listening on this machine only.
+
+DETAIL
+A new listening port appeared: php-fpm listening on tcp port 9000, bound to 127.0.0.1. Nothing was listening there before.
+
+BLAST
+Only processes running on this same machine can reach it, so this is normal for a local cache or a backend a proxy talks to.
+
+FIX HINT
+Stop or reconfigure whatever is listening on tcp/9000 if it should not be running at all.

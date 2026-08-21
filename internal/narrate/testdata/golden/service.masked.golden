@@ -1,0 +1,15 @@
+kind: service.masked
+severity: high
+reversibility: risky
+
+HEADLINE
+auditd has been locked so it cannot be started at all.
+
+DETAIL
+auditd.service: is now masked (was loaded).
+
+BLAST
+Even a manual `systemctl start` or another service depending on it will fail until it is unmasked.
+
+FIX HINT
+systemctl unmask auditd.service

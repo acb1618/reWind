@@ -1,0 +1,4 @@
+bash	5.2.15-2+b2	install ok installed
+libc6	2.36-9+deb12u4	install ok installed
+vim	2:9.0.1378-2	install ok installed
+old-removed-pkg	1.0-1	deinstall ok config-files

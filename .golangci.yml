@@ -1,0 +1,37 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - errcheck
+    - govet
+    - staticcheck
+    - gosec
+    - unused
+    - ineffassign
+    - misspell
+    - sqlclosecheck
+    - rowserrcheck
+  exclusions:
+    rules:
+      # Store paths are built from a validated, fixed store root, never
+      # from unsanitized external input at this layer. Genuine cases are
+      # still expected to carry a targeted //nolint:gosec // reason at
+      # the call site rather than relying on this blanket scope alone.
+      - path: internal/store/
+        linters:
+          - gosec
+        text: "G304"
+      # Test files deliberately construct bad permissions, spawn helper
+      # subprocesses via os.Args[0], and open files from test-only env
+      # vars to exercise error paths — none of that is untrusted input
+      # in production. Standard convention: gosec does not apply to
+      # _test.go files.
+      - path: _test\.go
+        linters:
+          - gosec
+
+formatters:
+  enable:
+    - gofmt
+    - goimports

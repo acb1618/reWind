@@ -1,0 +1,48 @@
+name: 24h-soak
+
+# Nightly only, never per-PR: this exercises rewind.service and
+# rewind.timer running for real over a long wall-clock window, which
+# a two-minute VM scenario cannot answer (does the 128 MiB MemoryMax
+# ceiling hold over thousands of snapshot cycles, does the store grow
+# unboundedly, does the fsevent trigger keep firing correctly hours
+# in). See .claude/rules/testing.md and BUILD-PLAN-rewind.md Step 10.
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  soak:
+    name: 24h-soak (rewind.service/rewind.timer under sustained load)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 1560 # 26h: 24h soak plus setup/teardown slack
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: verify /dev/kvm is available
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+      - name: install QEMU and cloud-image tooling
+        run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-utils cloud-image-utils genisoimage
+      - name: cache downloaded Ubuntu cloud images
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/rewind-vm/cloud-images
+          key: cloud-image-ubuntu-22.04-v1
+      - name: cache the built base qcow2
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/rewind-vm/base-images
+          key: base-qcow2-ubuntu-22.04-${{ hashFiles('packaging/systemd/*', 'test/vm/cloudinit/**') }}-${{ hashFiles('cmd/rewind/**', 'internal/**') }}
+      - run: make build
+      - name: 24h soak
+        env:
+          REWIND_VM_UBUNTU: "22.04"
+          REWIND_VM_SOAK: "1"
+        run: go test -tags=integration ./test/vm/... -run TestSoak_24Hour -timeout 25h -v

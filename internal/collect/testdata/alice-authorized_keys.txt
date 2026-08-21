@@ -1,0 +1,3 @@
+ssh-ed25519 dGhpcy1pcy1mYWtlLWtleS1tYXRlcmlhbC1ub3QtYS1yZWFsLWtleQ== alice@laptop
+# a comment line
+command="/usr/bin/rsync --server" ssh-rsa dGhpcy1pcy1hLWRpZmZlcmVudC1mYWtlLXJzYS1rZXktYmxvYi14eXo= backup-key

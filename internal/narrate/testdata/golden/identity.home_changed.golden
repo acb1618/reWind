@@ -1,0 +1,15 @@
+kind: identity.home_changed
+severity: medium
+reversibility: refused
+
+HEADLINE
+The user deploy now has a different home directory.
+
+DETAIL
+deploy: home changed from /home/deploy to /root.
+
+BLAST
+SSH keys, shell config, and anything else this user keeps in their home directory will now be read from the new location instead.
+
+FIX HINT
+usermod -d /home/deploy deploy

@@ -1,0 +1,15 @@
+kind: package.status_changed
+severity: low
+reversibility: refused
+
+HEADLINE
+The package vim changed status without changing version.
+
+DETAIL
+vim: status moved from "install ok installed" to "hold ok installed".
+
+BLAST
+This can mean it was held back from upgrades, released from a hold, or flagged as needing reconfiguration.
+
+FIX HINT
+apt-mark hold vim or unhold, depending on which way this needs to go back.

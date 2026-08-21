@@ -1,0 +1,15 @@
+kind: package.installed
+severity: low
+reversibility: risky
+
+HEADLINE
+A new package, redis-tools 5:7.0.15-1, was installed.
+
+DETAIL
+redis-tools 5:7.0.15-1: was not installed, is now at version 5:7.0.15-1.
+
+BLAST
+It brought its own files, and possibly its own background services, onto this machine.
+
+FIX HINT
+apt remove redis-tools

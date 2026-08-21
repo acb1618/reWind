@@ -1,0 +1,10 @@
+table inet filter {
+	chain input {
+		type filter hook input priority 0; policy drop;
+		tcp dport 22 accept
+		ip daddr 224.0.0.0/4 accept
+	}
+	chain forward {
+		type filter hook forward priority 0; policy drop;
+	}
+}

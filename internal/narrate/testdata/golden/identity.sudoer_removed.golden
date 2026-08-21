@@ -1,0 +1,15 @@
+kind: identity.sudoer_removed
+severity: high
+reversibility: refused
+
+HEADLINE
+A sudo rules file was deleted: /etc/sudoers.d/backup.
+
+DETAIL
+/etc/sudoers.d/backup: existed before, is now gone.
+
+BLAST
+Whatever sudo access this file used to grant no longer works — anyone relying on it will be denied at their next sudo attempt.
+
+FIX HINT
+Recreate /etc/sudoers.d/backup with its previous rules and validate it with visudo -c -f /etc/sudoers.d/backup before trusting it.

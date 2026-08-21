@@ -1,0 +1,25 @@
+# The interval trigger's oneshot: fired by rewind.timer, never run
+# directly. Exits 0 on any internal snapshot failure — a non-zero
+# exit here would make `systemctl is-failed` report the box as
+# unhealthy over rewind's own bad day, which is exactly what the
+# daemon's failure posture forbids. Non-zero exits are reserved for
+# genuine misuse (bad arguments, unreadable config, a store from a
+# newer version). See .claude/rules/daemon.md and ADR-0001 Decision 5.
+[Unit]
+Description=rewind interval snapshot
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rewind snapshot --trigger=interval
+SuccessExitStatus=0
+
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=128M
+OOMScoreAdjust=750
+TasksMax=64
+
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes

@@ -1,0 +1,2 @@
+@reboot /home/alice/bin/on-boot.sh
+0 3 * * * /home/alice/bin/nightly-backup.sh

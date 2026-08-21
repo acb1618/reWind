@@ -1,0 +1,15 @@
+kind: service.disabled
+severity: medium
+reversibility: risky
+
+HEADLINE
+nginx will no longer start automatically on boot.
+
+DETAIL
+nginx.service: enablement changed from enabled to disabled.
+
+BLAST
+If this machine reboots, this service will stay down until someone starts it by hand.
+
+FIX HINT
+systemctl enable nginx.service

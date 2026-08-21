@@ -1,0 +1,21 @@
+#cloud-config
+hostname: {{.Hostname}}
+users:
+  - name: rewind
+    groups: [sudo]
+    shell: /bin/bash
+    sudo: 'ALL=(ALL) NOPASSWD:ALL'
+    ssh_authorized_keys:
+      - {{.SSHPublicKey}}
+ssh_pwauth: false
+disable_root: false
+package_update: true
+packages:
+  - nginx
+  - redis-server
+  - cron
+  - ufw
+runcmd:
+  - [ systemctl, enable, --now, ssh ]
+  - [ systemctl, disable, --now, nginx ]
+  - [ systemctl, disable, --now, redis-server ]

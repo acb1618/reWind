@@ -1,0 +1,15 @@
+kind: config.symlink_target_changed
+severity: high
+reversibility: refused
+
+HEADLINE
+/etc/nginx/sites-enabled/default now points somewhere else.
+
+DETAIL
+/etc/nginx/sites-enabled/default: symlink target changed from /etc/nginx/sites-available/default to /tmp/evil-nginx.conf.
+
+BLAST
+Anything that opens this path is now reading a different file than before, wherever the new target leads.
+
+FIX HINT
+ln -sfn /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default

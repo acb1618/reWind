@@ -1,0 +1,15 @@
+kind: identity.group_added
+severity: low
+reversibility: refused
+
+HEADLINE
+A new group, deploy, was created.
+
+DETAIL
+deploy: did not exist before, now present with gid 1001 and members: deploy,ci.
+
+BLAST
+Its members, if any, now share whatever access this group grants — which depends entirely on which files and permissions name it.
+
+FIX HINT
+groupdel deploy

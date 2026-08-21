@@ -1,0 +1,15 @@
+kind: service.enabled
+severity: medium
+reversibility: risky
+
+HEADLINE
+nginx is now set to start automatically on every boot.
+
+DETAIL
+nginx.service: enablement changed from disabled to enabled.
+
+BLAST
+It will come back on its own after every future reboot, whether or not anyone starts it by hand.
+
+FIX HINT
+systemctl disable nginx.service

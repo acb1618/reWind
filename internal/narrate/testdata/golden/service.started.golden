@@ -1,0 +1,15 @@
+kind: service.started
+severity: low
+reversibility: risky
+
+HEADLINE
+nginx is now running.
+
+DETAIL
+nginx.service: was inactive, is now active.
+
+BLAST
+It is doing whatever it does now — listening on ports, processing jobs, holding files open — whatever was inactive before.
+
+FIX HINT
+systemctl stop nginx.service

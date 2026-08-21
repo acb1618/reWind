@@ -1,0 +1,35 @@
+# rewind's persistent process: the fsevent trigger only. The interval
+# trigger is rewind.timer + rewind-snapshot.service; the apt trigger
+# is the hook installed by `rewind hook install`. Neither needs this
+# unit running. See .claude/rules/daemon.md.
+[Unit]
+Description=rewind filesystem-change watcher
+After=local-fs.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/rewind daemon
+Restart=on-failure
+RestartSec=5s
+
+# Resource ceilings: a broken rewind must never compete with the
+# workload it is protecting for CPU, I/O, or memory.
+Nice=10
+IOSchedulingClass=idle
+MemoryMax=128M
+# OOMScoreAdjust=750 is a design statement, not a tuning knob: under
+# memory pressure the kernel should kill rewind before it kills the
+# database the operator actually runs. We volunteer to go first.
+OOMScoreAdjust=750
+TasksMax=64
+
+# Hardening. ProtectHome=yes can block reads under an operator-
+# configured `configs.app_roots` path that lives under /home — a
+# known, documented tradeoff, not an oversight; see
+# .claude/rules/daemon.md.
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

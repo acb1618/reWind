@@ -1,0 +1,15 @@
+kind: port.opened.public
+severity: critical
+reversibility: refused
+
+HEADLINE
+Your Redis database is now reachable from the public internet, not just from this server.
+
+DETAIL
+A new listening port appeared: redis-server listening on tcp port 6379, bound to 0.0.0.0. Nothing was listening there before.
+
+BLAST
+Anyone who finds it can read or delete everything it stores.
+
+FIX HINT
+Stop or reconfigure whatever is listening on tcp/6379 so it no longer binds to 0.0.0.0 — for example, change its config to bind to 127.0.0.1 and restart it.

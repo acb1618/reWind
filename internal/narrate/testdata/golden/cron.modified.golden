@@ -1,0 +1,15 @@
+kind: cron.modified
+severity: high
+reversibility: risky
+
+HEADLINE
+A scheduled job changed: a scheduled job running as root.
+
+DETAIL
+schedule 0 * * * * → */5 * * * *, command /usr/local/bin/sync.sh → /usr/local/bin/sync.sh --fast.
+
+BLAST
+The next time this job's schedule comes around, it will run a different command, at a different time, or both.
+
+FIX HINT
+Edit /etc/crontab and restore this line to: 0 * * * * /usr/local/bin/sync.sh

@@ -1,0 +1,2 @@
+SHELL=/bin/sh
+*/5 * * * *   www-data    /usr/local/bin/app-cron-task.sh

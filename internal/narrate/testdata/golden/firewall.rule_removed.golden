@@ -1,0 +1,15 @@
+kind: firewall.rule_removed
+severity: high
+reversibility: safe
+
+HEADLINE
+A firewall rule was removed: DENY IN Anywhere to 0.0.0.0/0 port 23 proto tcp
+
+DETAIL
+DENY IN Anywhere to 0.0.0.0/0 port 23 proto tcp: was active, no longer exists.
+
+BLAST
+Traffic that this rule used to allow or block now falls through to whatever rule comes after it — including, possibly, the chain's default policy.
+
+FIX HINT
+Re-add the rule with ufw (or the equivalent nft/iptables command for a non-ufw backend): DENY IN Anywhere to 0.0.0.0/0 port 23 proto tcp

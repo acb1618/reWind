@@ -1,0 +1,15 @@
+kind: config.type_changed
+severity: critical
+reversibility: refused
+
+HEADLINE
+/etc/resolv.conf is no longer the kind of file it was.
+
+DETAIL
+/etc/resolv.conf: was a file, is now a symlink.
+
+BLAST
+If this path is now a symlink, whatever reads it may actually be reading a completely different file somewhere else on disk.
+
+FIX HINT
+rm /etc/resolv.conf and restore the original file from backup or from the package that provided it.

@@ -1,0 +1,15 @@
+kind: identity.ssh_key_added
+severity: critical
+reversibility: risky
+
+HEADLINE
+A new SSH key was authorized to log in as root.
+
+DETAIL
+root authorized_keys: a new ssh-ed25519 key was added, fingerprint SHA256:abc123.
+
+BLAST
+Whoever holds the private half of this key can now log in as root without a password.
+
+FIX HINT
+Remove the line with fingerprint SHA256:abc123 from root's ~/.ssh/authorized_keys.

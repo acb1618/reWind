@@ -1,0 +1,135 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - uses: golangci/golangci-lint-action@v6
+        with:
+          version: latest
+
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - run: go build ./...
+      - run: go vet ./...
+      - run: go test ./... -race -count=1
+      - name: internal/store coverage >= 80%
+        run: |
+          go test ./internal/store/... -coverprofile=coverage.out -covermode=atomic
+          pct=$(go tool cover -func=coverage.out | tail -1 | awk '{print $3}' | tr -d '%')
+          echo "internal/store coverage: ${pct}%"
+          awk -v p="$pct" 'BEGIN { exit (p+0 >= 80) ? 0 : 1 }'
+
+  # The planted-secrets gate runs as its own named job so that a
+  # contributor cannot quietly disable it. It also runs inside the
+  # `test` job above via ./..., so deleting this job alone does not
+  # hide a regression. Removing it requires a superseding ADR — see
+  # .claude/rules/secrets.md.
+  secret-gate:
+    name: secret-gate (planted secrets must never reach the store)
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: planted secrets never reach the store
+        run: go test ./test/secretgate/... -count=1 -v
+      - name: doctor never prints a value
+        run: go test ./cmd/rewind/... -count=1 -v
+      - name: the redaction boundary itself
+        run: go test ./internal/redact/... -count=1
+
+  # The revert safety rails run as their own named job for the same
+  # reason secret-gate does: this is the component that writes to a
+  # customer's machine as root, and a contributor must not be able to
+  # weaken a rail without the failure carrying that rail's name. It also
+  # runs inside the `test` job above via ./..., so deleting this job
+  # alone does not hide a regression. Weakening a rail requires a
+  # superseding ADR — see .claude/rules/revert.md.
+  revert-rails:
+    name: revert-rails (every safety rail must block, not just pass)
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: the eight rails
+        run: go test ./internal/revert/... -run 'TestRail' -count=1 -v
+      - name: what revert may write
+        run: go test ./internal/revert/... -run 'TestPathGuard|TestRealHost' -count=1 -v
+      - name: the whole revert package, with the race detector
+        run: go test ./internal/revert/... -race -count=1
+
+  # test/vm boots real Ubuntu VMs under QEMU/KVM and drives the real
+  # rewind binary exactly as an operator would. It runs as its own named
+  # job for the same reason secret-gate and revert-rails do — and unlike
+  # those two, it does NOT also run inside the `test` job's ./..., since
+  # it is gated behind -tags=integration specifically so a plain
+  # `go test ./...` never needs KVM. Every new ChangeKind requires a
+  # matching scenario here before merge -- see .claude/rules/testing.md.
+  # This is the exit gate for Step 10; branch protection requires it on
+  # both Ubuntu versions.
+  vm-integration:
+    name: vm-integration (real-VM scenario tests, QEMU/KVM)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: verify /dev/kvm is available
+        run: |
+          test -e /dev/kvm
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+      - name: install QEMU and cloud-image tooling
+        run: sudo apt-get update && sudo apt-get install -y qemu-system-x86 qemu-utils cloud-image-utils genisoimage
+      - name: cache downloaded Ubuntu cloud images
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/rewind-vm/cloud-images
+          key: cloud-image-${{ matrix.os }}-v1
+      - name: cache the built base qcow2
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/rewind-vm/base-images
+          key: base-qcow2-${{ matrix.os }}-${{ hashFiles('packaging/systemd/*', 'test/vm/cloudinit/**') }}-${{ hashFiles('cmd/rewind/**', 'internal/**') }}
+      - run: make build
+      - name: the ten scenarios
+        env:
+          REWIND_VM_UBUNTU: ${{ matrix.os == 'ubuntu-22.04' && '22.04' || '24.04' }}
+        run: make integration

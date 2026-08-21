@@ -1,0 +1,6 @@
+[
+  {"unit_file":"sshd.service","state":"enabled"},
+  {"unit_file":"cron.service","state":"enabled"},
+  {"unit_file":"bluetooth.service","state":"disabled"},
+  {"unit_file":"rescue.service","state":"static"}
+]

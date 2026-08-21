@@ -1,0 +1,15 @@
+kind: service.unit_changed
+severity: medium
+reversibility: refused
+
+HEADLINE
+The definition of nginx changed.
+
+DETAIL
+nginx.service: unit file load state changed from loaded to not-found — what the service runs, or how, may be different now.
+
+BLAST
+The next time this service starts or restarts, it may behave differently than it did before.
+
+FIX HINT
+Restore the previous unit file (usually under /etc/systemd/system or /lib/systemd/system) and run systemctl daemon-reload.

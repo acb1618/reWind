@@ -1,0 +1,15 @@
+kind: package.upgraded
+severity: low
+reversibility: refused
+
+HEADLINE
+The package openssl was upgraded.
+
+DETAIL
+openssl: version moved from 3.0.2-0ubuntu1.10 to 3.0.2-0ubuntu1.15.
+
+BLAST
+It is now running newer code, which can change behaviour even when the upgrade was routine.
+
+FIX HINT
+rewind refuses to downgrade a package automatically — pin and reinstall the earlier version by hand with your package manager if you need it back.

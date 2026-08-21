@@ -1,0 +1,15 @@
+kind: package.removed
+severity: medium
+reversibility: risky
+
+HEADLINE
+The package telnetd 0.17-41.2 was removed.
+
+DETAIL
+telnetd 0.17-41.2: was installed at version 0.17-41.2, is no longer present.
+
+BLAST
+Anything on this machine that depended on it will fail to run until it is reinstalled.
+
+FIX HINT
+apt install telnetd

@@ -1,0 +1,1 @@
+alice ALL=(ALL) NOPASSWD: /usr/local/bin/deploy.sh

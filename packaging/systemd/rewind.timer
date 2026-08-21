@@ -1,0 +1,16 @@
+# Drives the interval trigger: every 15 minutes, jittered by up to 90s
+# (~10%) so a fleet imaged from the same template does not synchronize
+# its I/O. Change the interval with `systemctl edit rewind.timer`,
+# not rewind's own config.toml — this is the mechanism, config.toml
+# has no field for it. See .claude/rules/daemon.md.
+[Unit]
+Description=rewind interval snapshot timer
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+RandomizedDelaySec=90s
+Unit=rewind-snapshot.service
+
+[Install]
+WantedBy=timers.target

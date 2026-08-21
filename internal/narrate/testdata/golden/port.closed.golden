@@ -1,0 +1,15 @@
+kind: port.closed
+severity: medium
+reversibility: refused
+
+HEADLINE
+Your nginx web server stopped listening on tcp/8080.
+
+DETAIL
+nginx was listening on tcp port 8080 at 0.0.0.0 and is not anymore.
+
+BLAST
+Anything that depended on connecting to this port will now fail to connect.
+
+FIX HINT
+rewind cannot reopen a port on its own — start or reconfigure whatever process is supposed to be listening there.

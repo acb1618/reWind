@@ -1,0 +1,15 @@
+kind: package.downgraded
+severity: high
+reversibility: risky
+
+HEADLINE
+The package openssl was downgraded to an older version.
+
+DETAIL
+openssl: version moved from 3.0.2-0ubuntu1.15 back to 3.0.2-0ubuntu1.10.
+
+BLAST
+It is now running older code, which may be missing fixes — including security fixes — that the newer version had.
+
+FIX HINT
+apt install openssl=3.0.2-0ubuntu1.15

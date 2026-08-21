@@ -1,0 +1,15 @@
+kind: port.process_changed
+severity: high
+reversibility: refused
+
+HEADLINE
+A different program is now answering on tcp/443.
+
+DETAIL
+tcp port 443 at 0.0.0.0: was handled by nginx, is now handled by caddy.
+
+BLAST
+Anything that connects to this port is now talking to a different program than before, even though the address hasn't changed.
+
+FIX HINT
+Stop the current process on tcp/443 and start nginx in its place if the previous one was the one you wanted running.

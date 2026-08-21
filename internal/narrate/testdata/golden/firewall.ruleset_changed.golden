@@ -1,0 +1,15 @@
+kind: firewall.ruleset_changed
+severity: medium
+reversibility: refused
+
+HEADLINE
+The nft ruleset changed in a way rewind could not parse into individual rules.
+
+DETAIL
+the nft ruleset: the raw ruleset text is different than before, but rewind can only say that, not what specifically moved.
+
+BLAST
+Something about what this firewall allows or blocks is different now; check it directly with your firewall's own status command.
+
+FIX HINT
+Compare the current ruleset against a known-good backup by hand — rewind did not store enough structure here to generate a precise fix.

@@ -1,0 +1,15 @@
+kind: firewall.backend_changed
+severity: high
+reversibility: refused
+
+HEADLINE
+The firewall switched from one backend to another.
+
+DETAIL
+firewall backend: was iptables, is now nft.
+
+BLAST
+Every rule from the old backend is gone and every rule now in effect came from the new one — this is a wholesale replacement, not an edit.
+
+FIX HINT
+Reinstall and reconfigure iptables with its previous ruleset; rewind cannot switch a firewall backend back on its own.

@@ -1,0 +1,15 @@
+kind: service.unmasked
+severity: medium
+reversibility: risky
+
+HEADLINE
+auditd can be started again.
+
+DETAIL
+auditd.service: was masked, is now loaded.
+
+BLAST
+It can now be started manually or by whatever normally triggers it, where a moment ago that was blocked outright.
+
+FIX HINT
+systemctl mask auditd.service

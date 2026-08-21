@@ -1,0 +1,15 @@
+kind: config.deleted
+severity: high
+reversibility: safe
+
+HEADLINE
+/etc/cron.d/backup was deleted.
+
+DETAIL
+/etc/cron.d/backup: existed at 128 bytes, mode 0644, is now gone.
+
+BLAST
+Whatever reads this file will now fall back to a built-in default, fail to start, or silently lose the setting it held — which one depends on the program.
+
+FIX HINT
+rewind revert --change <id> will recreate it from the stored content, if the content was stored.

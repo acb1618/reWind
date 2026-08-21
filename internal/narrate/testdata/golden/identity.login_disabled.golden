@@ -1,0 +1,15 @@
+kind: identity.login_disabled
+severity: medium
+reversibility: refused
+
+HEADLINE
+The account deploy can no longer log in.
+
+DETAIL
+deploy: shell changed from /bin/bash to /usr/sbin/nologin, which cannot be used to log in.
+
+BLAST
+Anyone who used to log in as this account — a person or an automated process — will be locked out until this is reversed.
+
+FIX HINT
+usermod -s /bin/bash deploy

@@ -1,0 +1,15 @@
+kind: identity.user_added
+severity: high
+reversibility: refused
+
+HEADLINE
+A new user account, deploy, was created and can log in.
+
+DETAIL
+deploy: did not exist before, now present with uid 1001, shell /bin/bash, home /home/deploy.
+
+BLAST
+Whoever has its password or SSH key can now log into this machine as this user.
+
+FIX HINT
+userdel -r deploy

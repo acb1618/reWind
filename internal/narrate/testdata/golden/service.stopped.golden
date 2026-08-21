@@ -1,0 +1,15 @@
+kind: service.stopped
+severity: high
+reversibility: risky
+
+HEADLINE
+nginx is no longer running.
+
+DETAIL
+nginx.service: was active, is now inactive.
+
+BLAST
+It is still set to start on boot, so it will come back the next time this machine restarts, but it is not doing anything right now.
+
+FIX HINT
+systemctl start nginx.service
