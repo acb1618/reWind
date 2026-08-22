@@ -39,7 +39,12 @@ this checkout just built, and drives it exactly as an operator would.
     S2's bare process — so the scenario this kind exists to prove (the
     flush opens the box wide, CRITICAL) is the one actually exercised;
     this harness has no way to drive a guest that has locked out its
-    own SSH session.
+    own SSH session. `iptables -F` alone is also not a real flush under
+    a dual-stack `ufw`: it clears nft's `ip filter` table but leaves
+    `ip6 filter` — ufw's complete, separate IPv6 chains — untouched,
+    confirmed against a real guest by a differ that correctly refused
+    to collapse the change while IPv6 rules genuinely still remained.
+    The scenario flushes both families.
   - S6 (nginx broken twice) — rail 6 (validate before reload) blocks a
     revert whose candidate content is itself invalid, leaving the
     on-disk file and the running service untouched.

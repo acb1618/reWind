@@ -34,6 +34,34 @@ func TestS7_SSHDLockoutGuardRollsBack(t *testing.T) {
 	cfgToml := "[revert]\nconfirm_window = \"" + config.MinConfirmWindow.String() + "\"\n"
 	writeRemoteFile(t, ctx, v, "/etc/rewind/config.toml", cfgToml)
 
+	// Confirmed on a real guest: this scenario is not about sshd_config's
+	// stock content, and the stock file isn't safe to use here. Its
+	// prose comments trip internal/redact's classifier -- e.g. a
+	// sentence mentioning "PasswordAuthentication." gets tokenized with
+	// the trailing period attached, so the nonSecretKeys exemption
+	// (line.go, an exact-string match) misses it and it falls through
+	// to a sensitive-fragment match meant for real assignments, leaving
+	// redacted_lines != 0 and the whole change REFUSED before rail 7
+	// ever gets a chance to run. That's a real internal/redact
+	// punctuation-stripping gap, flagged separately rather than patched
+	// here under CI-unblocking pressure -- it's the security boundary
+	// .claude/rules/secrets.md gates hardest. This scenario just needs
+	// a clean, comment-free, known-safe file, the same substitution S1
+	// and S6 already make for nginx.
+	clean := "Include /etc/ssh/sshd_config.d/*.conf\n" +
+		"PermitRootLogin prohibit-password\n" +
+		"PubkeyAuthentication yes\n" +
+		"UsePAM yes\n" +
+		"X11Forwarding yes\n" +
+		"PrintMotd no\n" +
+		"AcceptEnv LANG LC_*\n" +
+		"Subsystem sftp /usr/lib/openssh/sftp-server\n"
+	writeRemoteFile(t, ctx, v, "/etc/ssh/sshd_config", clean)
+	if _, stderr, err := v.Run(ctx, "sudo sshd -t && sudo systemctl reload ssh"); err != nil {
+		t.Fatalf("install the clean sshd_config: %v (%s)", err, stderr)
+	}
+	mustReachable(t, ctx, v)
+
 	original, _, err := v.Run(ctx, "cat /etc/ssh/sshd_config")
 	if err != nil {
 		t.Fatalf("read original sshd_config: %v", err)

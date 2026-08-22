@@ -42,7 +42,7 @@ func TestS5_IptablesFlush(t *testing.T) {
 
 	setupCmd := "sudo ufw --force reset >/dev/null && sudo ufw allow 22/tcp >/dev/null && " +
 		"sudo ufw allow 80/tcp >/dev/null && sudo ufw --force enable >/dev/null && " +
-		"sudo iptables -P INPUT ACCEPT"
+		"sudo iptables -P INPUT ACCEPT && sudo ip6tables -P INPUT ACCEPT"
 	if _, stderr, err := v.Run(ctx, setupCmd); err != nil {
 		t.Fatalf("configure ufw: %v (%s)", err, stderr)
 	}
@@ -50,7 +50,14 @@ func TestS5_IptablesFlush(t *testing.T) {
 
 	mark(t, ctx, v, "s5-before")
 
-	if _, stderr, err := v.Run(ctx, "sudo iptables -F"); err != nil {
+	// Confirmed on a real guest: `iptables -F` alone is not a flush at
+	// all under a dual-stack ufw setup. It only clears nft's `ip filter`
+	// table; `ip6 filter` -- ufw's complete, separate IPv6 chains --
+	// comes back completely untouched. The differ was correctly
+	// refusing to collapse this into firewall.flushed: rules genuinely
+	// remained (every IPv6 one of them), so afterRules was never zero.
+	// That was this scenario being incomplete, not a product bug.
+	if _, stderr, err := v.Run(ctx, "sudo iptables -F && sudo ip6tables -F"); err != nil {
 		t.Fatalf("flush iptables: %v (%s)", err, stderr)
 	}
 	mustReachable(t, ctx, v)
@@ -66,17 +73,9 @@ func TestS5_IptablesFlush(t *testing.T) {
 		}
 	}
 	if !hasFlush {
-		// A previous run reported 66 removals plus ~10 add/remove pairs
-		// instead of one collapsed flush -- collapse
-		// (internal/diff/firewall.go) requires afterRules == 0, so the
-		// engine believes something survived `iptables -F`. But a live
-		// `nft list ruleset`/`iptables -S` taken right here, in that
-		// same run, showed every ufw chain genuinely empty (-N only, no
-		// -A rules at all) -- so whatever the differ saw does not match
-		// live kernel state at the same point, and the add/remove pairs
-		// are the more informative lead now. Print the changes
-		// themselves (subject/before/after), already in hand from the
-		// report, rather than dump kernel state a second time.
+		// Should not happen now that both address families are flushed
+		// (see the comment above `ip6tables -F`) -- kept as a real
+		// diagnostic rather than a bare assertion in case it does.
 		var detail strings.Builder
 		for _, c := range report.Changes {
 			fmt.Fprintf(&detail, "\n  #%d %s subject=%q before=%v after=%v",
@@ -109,6 +108,13 @@ func TestS5_IptablesFlush(t *testing.T) {
 	}
 	if strings.TrimSpace(stdout) == "0" {
 		t.Fatal("iptables has no rules after `ufw reload`; the manual fix did not restore anything")
+	}
+	stdout6, _, err := v.Run(ctx, "sudo ip6tables -S | wc -l")
+	if err != nil {
+		t.Fatalf("count ip6tables rules after the fix: %v", err)
+	}
+	if strings.TrimSpace(stdout6) == "0" {
+		t.Fatal("ip6tables has no rules after `ufw reload`; the manual fix did not restore the IPv6 side")
 	}
 
 	mustReachable(t, ctx, v)
