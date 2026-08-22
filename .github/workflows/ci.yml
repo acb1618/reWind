@@ -18,9 +18,14 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: "1.25"
-      - uses: golangci/golangci-lint-action@v6
+      - uses: golangci/golangci-lint-action@v9
         with:
-          version: latest
+          # v6's "latest" resolved to a golangci-lint binary built with
+          # go1.24, which refuses to load a config targeting go1.25.0
+          # (go.mod's `go` directive) at all. Pin a version built against
+          # a current Go toolchain instead of trusting "latest" to mean
+          # "compatible".
+          version: v2.13
 
   test:
     strategy:

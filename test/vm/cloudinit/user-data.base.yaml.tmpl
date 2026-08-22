@@ -19,3 +19,11 @@ runcmd:
   - [ systemctl, enable, --now, ssh ]
   - [ systemctl, disable, --now, nginx ]
   - [ systemctl, disable, --now, redis-server ]
+  # apt-daily(-upgrade).timer and unattended-upgrades can grab the dpkg
+  # lock or reboot a guest mid-scenario for reasons that have nothing
+  # to do with what the scenario is testing -- most visibly during the
+  # 24-hour soak, where 20-minute-interval commands eventually collide
+  # with one. Every VM this harness boots is short-lived and disposable,
+  # so there is no reason any of them should be self-updating.
+  - [ systemctl, disable, --now, apt-daily.timer, apt-daily-upgrade.timer, apt-daily.service, apt-daily-upgrade.service, unattended-upgrades.service ]
+  - [ systemctl, mask, unattended-upgrades.service ]

@@ -278,6 +278,15 @@ func buildBaseImage(ctx context.Context, version, rewindBinaryPath string) (stri
 	if err := v.WaitForSSH(ctx, signer, 5*time.Minute); err != nil {
 		return "", fmt.Errorf("vm: base image %s never came up: %w", version, err)
 	}
+	// SSH answers as soon as cloud-init's network stage has authorized
+	// the key, which is well before its cloud-final stage has finished
+	// installing the packages: block. Provisioning over SSH before
+	// cloud-init is done is a race, not a guarantee — it wins often
+	// enough locally to hide the bug and loses often enough in CI to
+	// leave nginx (or any other package) missing from the base image.
+	if err := waitForCloudInit(ctx, v); err != nil {
+		return "", fmt.Errorf("vm: cloud-init on base image %s: %w", version, err)
+	}
 	if err := provisionBase(ctx, v, rewindBinaryPath); err != nil {
 		return "", fmt.Errorf("vm: provision base image %s: %w", version, err)
 	}
@@ -291,6 +300,20 @@ func buildBaseImage(ctx context.Context, version, rewindBinaryPath string) (stri
 		return "", fmt.Errorf("vm: flatten base image: %w: %s", err, out)
 	}
 	return basePath, nil
+}
+
+// waitForCloudInit blocks until cloud-init's package installs and
+// runcmd have finished, so provisioning never races the packages:
+// block in user-data.base.yaml.tmpl. `cloud-init status --wait`
+// blocks until cloud-init reaches a terminal state and exits non-zero
+// if that state is an error, which is exactly the failure this must
+// not paper over: a base image built on top of a cloud-init error is
+// not a base image any scenario should trust.
+func waitForCloudInit(ctx context.Context, v *VM) error {
+	if _, stderr, err := v.Run(ctx, "sudo cloud-init status --wait"); err != nil {
+		return fmt.Errorf("cloud-init did not finish cleanly: %w: %s", err, stderr)
+	}
+	return nil
 }
 
 // provisionBase pushes the rewind binary and systemd units onto an

@@ -37,7 +37,11 @@ revert-rails:
 	go test ./internal/revert/... -race -count=1
 
 integration:
-	go test ./test/vm/... -tags=integration -run . -v
+	# Ten scenarios, each booting its own VM, easily exceed `go test`'s
+	# default 10-minute binary-level timeout even though every individual
+	# scenario is well within its own reason. -timeout is the overall
+	# budget for the whole suite, not any one scenario.
+	go test ./test/vm/... -tags=integration -run . -v -timeout=40m
 
 # dist builds the static tarballs and checksums.txt that install.sh
 # and the Homebrew formula both verify against. One checksums.txt
