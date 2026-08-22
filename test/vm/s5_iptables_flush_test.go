@@ -105,18 +105,20 @@ func TestS5_IptablesFlush(t *testing.T) {
 	}
 	// Reprogramming both address families' worth of ufw's real ruleset
 	// at once (this scenario now flushes and reloads both) reliably
-	// kills the harness's own long-lived SSH connection outright:
-	// confirmed reproducing identically on two independent VMs
-	// (different QEMU versions), first as "ssh: unexpected packet in
-	// response to channel open", then as a plain EOF -- both signs of
-	// a genuinely closed connection, not a momentary blip, and
-	// retrying a new channel on the same dead connection just hangs
-	// for minutes per attempt rather than recovering. Re-dial instead
-	// of retrying: VM and this test share package vm, so v.signer is
-	// reachable directly, and WaitForSSH replaces v.ssh with a fresh
-	// connection the same way it did on first boot.
+	// kills the harness's own long-lived SSH connection outright, and
+	// the outage is longer than it first looked: a 30s reconnect
+	// budget (dialSSH retries internally throughout it) still spent
+	// the whole window seeing "connection reset by peer" on the TCP
+	// handshake itself -- not merely a dial timeout, an active reset,
+	// consistent with sshd or the ruleset genuinely still settling --
+	// and even the VM's own shutdown afterward couldn't reach the
+	// guest for a further 25s. Re-dial rather than retry a channel on
+	// the same dead connection (VM and this test share package vm, so
+	// v.signer is reachable directly and WaitForSSH replaces v.ssh the
+	// same way it did on first boot), with a budget sized to the
+	// outage actually observed rather than assumed.
 	_ = v.ssh.Close()
-	if err := v.WaitForSSH(ctx, v.signer, 30*time.Second); err != nil {
+	if err := v.WaitForSSH(ctx, v.signer, 2*time.Minute); err != nil {
 		t.Fatalf("reconnect after ufw reload: %v", err)
 	}
 
