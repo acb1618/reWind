@@ -57,6 +57,31 @@ func TestS5_IptablesFlush(t *testing.T) {
 	mark(t, ctx, v, "s5-after")
 
 	report := diffJSON(t, ctx, v)
+	hasFlush := false
+	for _, c := range report.Changes {
+		if c.Kind == string(model.KindFirewallFlushed) {
+			hasFlush = true
+			break
+		}
+	}
+	if !hasFlush {
+		// A previous run reported 66 individual firewall.rule_removed
+		// changes instead of one collapsed flush -- collapse
+		// (internal/diff/firewall.go) requires afterRules == 0, so
+		// something is still there after `iptables -F`. Most likely:
+		// on a modern ufw+nftables Ubuntu, ufw programs its own native
+		// nft tables directly rather than through the iptables-legacy
+		// compat layer `iptables -F` operates on, so the flush may only
+		// be clearing a near-empty compat table while ufw's real rules
+		// (in whatever the collector's chosen backend actually reports)
+		// survive. Capture the real kernel state rather than guess a
+		// third time.
+		nft, _, _ := v.Run(ctx, "sudo nft list ruleset 2>&1")
+		ipt, _, _ := v.Run(ctx, "sudo iptables -S 2>&1")
+		kinds := changeKinds(report)
+		t.Fatalf("no firewall.flushed change; got kinds: %v\n--- nft list ruleset ---\n%s\n--- iptables -S ---\n%s",
+			kinds, nft, ipt)
+	}
 	change := findChangeByKind(t, report, string(model.KindFirewallFlushed))
 	assertSeverity(t, change, "critical")
 	assertReversibility(t, change, "refused")

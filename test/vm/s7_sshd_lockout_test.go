@@ -3,6 +3,8 @@
 package vm
 
 import (
+	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -55,9 +57,38 @@ func TestS7_SSHDLockoutGuardRollsBack(t *testing.T) {
 
 	result := revertApplyJSON(t, ctx, v, change.ID)
 	if result.Pending == nil {
+		// A previous run showed this refused outright ("rewind does not
+		// undo this kind of change automatically") rather than merely
+		// unguarded -- KindConfigModified carries
+		// redactedContentDemotions (internal/model/kinds.go), so a
+		// REFUSED outcome here means sshd_config's *own stock content*,
+		// not the PermitRootLogin line this scenario added, tripped a
+		// redaction rule and left redacted_lines != 0 or storage !=
+		// content on the item. Ask doctor which, rather than guessing
+		// again at what in a stock sshd_config might read as a secret.
+		redactOut, _, _ := v.Run(ctx, "sudo rewind doctor --show-redactions --json")
+		detail := redactOut
+		var rr struct {
+			Files []struct {
+				Path          string   `json:"path"`
+				Storage       string   `json:"storage"`
+				Reason        string   `json:"reason,omitempty"`
+				RedactedLines int      `json:"redacted_lines"`
+				SecretKeys    []string `json:"secret_keys,omitempty"`
+			} `json:"files"`
+		}
+		if err := json.Unmarshal([]byte(redactOut), &rr); err == nil {
+			for _, f := range rr.Files {
+				if strings.Contains(f.Path, "sshd_config") {
+					detail = f.Path + ": storage=" + f.Storage + " reason=" + f.Reason +
+						" redacted_lines=" + strconv.Itoa(f.RedactedLines) +
+						" secret_keys=" + strings.Join(f.SecretKeys, ",")
+				}
+			}
+		}
 		t.Fatalf("revert result carries no pending confirmation window; the SSH lockout "+
-			"guard should have armed one. result.Error=%q changes=%+v",
-			result.Error, result.Changes)
+			"guard should have armed one. result.Error=%q changes=%+v doctor=%s",
+			result.Error, result.Changes, detail)
 	}
 	token := result.Pending.Token
 	if token == "" {

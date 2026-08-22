@@ -31,7 +31,13 @@ func TestS8_PlantedSecretsNeverReachTheStore(t *testing.T) {
 
 	nginxSecret := "server {\n  server_name app.example.com;\n" +
 		"  proxy_set_header Authorization \"Bearer PLANTEDaK3mZ9qX7vB2nL5tR8wY4cF6hJ1dG0sP\";\n}\n"
-	writeRemoteFile(t, ctx, v, "/etc/nginx/sites-available/s8-secret.conf", nginxSecret)
+	// Not named *secret* (confirmed on a real guest to matter): F1 in
+	// internal/redact/classify.go demotes a file to metadata on its
+	// name alone, before a single byte is judged, so a fixture literally
+	// called "s8-secret.conf" defeats its own negative control -- the
+	// non-secret server_name line never gets a chance to be evaluated at
+	// all, let alone stored.
+	writeRemoteFile(t, ctx, v, "/etc/nginx/sites-available/s8-app.conf", nginxSecret)
 
 	if _, stderr, err := v.Run(ctx, "sudo mkdir -p /etc/rewind/app"); err != nil {
 		t.Fatalf("mkdir /etc/rewind/app: %v (%s)", err, stderr)
@@ -95,7 +101,7 @@ func TestS8_PlantedSecretsNeverReachTheStore(t *testing.T) {
 		detail := stdout
 		if err := json.Unmarshal([]byte(stdout), &rr); err == nil {
 			for _, f := range rr.Files {
-				if strings.Contains(f.Path, "s8-secret.conf") {
+				if strings.Contains(f.Path, "s8-app.conf") {
 					detail = f.Path + ": storage=" + f.Storage + " reason=" + f.Reason
 				}
 			}

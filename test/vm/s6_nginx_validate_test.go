@@ -49,8 +49,13 @@ func TestS6_NginxDoubleBrokenConfigBlocksRevert(t *testing.T) {
 
 	result := revertApplyJSON(t, ctx, v, change.ID)
 	cr := findChangeResult(t, result, change.ID)
-	if cr.Status != "incomplete" && cr.Status != "not_attempted" {
-		t.Fatalf("revert status = %q, want incomplete or not_attempted (nginx -t should have blocked it)", cr.Status)
+	// "rolled_back" (internal/revert/apply.go's StatusRolledBack) is the
+	// correct outcome here, not a euphemism for failure: it means the
+	// validator caught the bad candidate, rewind put its own write back,
+	// and the machine is exactly as it was before the attempt. That is
+	// rail 6 working, which is what this scenario exists to prove.
+	if cr.Status != "rolled_back" {
+		t.Fatalf("revert status = %q, want rolled_back (nginx -t should have blocked it and rewind should have undone its own write)", cr.Status)
 	}
 
 	stdout, _, err := v.Run(ctx, "cat "+nginxConf)

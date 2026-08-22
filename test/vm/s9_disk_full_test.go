@@ -33,6 +33,22 @@ func TestS9_DiskFullDaemonDegradesHostStaysUp(t *testing.T) {
 	// left behind afterward is however much space could be claimed.
 	_, _, _ = v.Run(ctx, "sudo dd if=/dev/zero of=/root/rewind-s9-filler.img bs=1M")
 
+	// Confirmed on a real guest: filling to literal zero bytes free
+	// makes SQLite itself fail to open the already-existing index.db
+	// ("disk I/O error", from the WAL machinery needing to extend a
+	// companion file even just to open) rather than failing later in
+	// the collect/write path this scenario means to exercise. That is
+	// store.Init's documented "cannot be opened at all" exception
+	// (architecture.md, daemon.md) — a real, intentional non-zero-exit
+	// case, not the graceful degradation this scenario tests. Give
+	// SQLite a few megabytes of headroom to open with; the collect and
+	// git-object writes that follow need far more than that, so they
+	// still hit ENOSPC and still exercise the log-and-swallow path.
+	// The disk still reads as ~100% full to df either way.
+	if _, stderr, err := v.Run(ctx, "sudo truncate -s -16M /root/rewind-s9-filler.img"); err != nil {
+		t.Fatalf("free up headroom for the store to open: %v (%s)", err, stderr)
+	}
+
 	pctOut, _, err := v.Run(ctx, "df --output=pcent / | tail -1")
 	if err != nil {
 		t.Fatalf("df after filling disk: %v", err)
