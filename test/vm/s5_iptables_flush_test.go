@@ -4,6 +4,7 @@ package vm
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -105,21 +106,31 @@ func TestS5_IptablesFlush(t *testing.T) {
 	}
 	// Reprogramming both address families' worth of ufw's real ruleset
 	// at once (this scenario now flushes and reloads both) reliably
-	// kills the harness's own long-lived SSH connection outright, and
-	// the outage is longer than it first looked: a 30s reconnect
-	// budget (dialSSH retries internally throughout it) still spent
-	// the whole window seeing "connection reset by peer" on the TCP
-	// handshake itself -- not merely a dial timeout, an active reset,
-	// consistent with sshd or the ruleset genuinely still settling --
-	// and even the VM's own shutdown afterward couldn't reach the
-	// guest for a further 25s. Re-dial rather than retry a channel on
-	// the same dead connection (VM and this test share package vm, so
-	// v.signer is reachable directly and WaitForSSH replaces v.ssh the
-	// same way it did on first boot), with a budget sized to the
-	// outage actually observed rather than assumed.
+	// kills the harness's own long-lived SSH connection outright. Two
+	// consecutive runs now rule out "just needs more time": a 30s
+	// reconnect budget and then a 2-minute one both spent the *entire*
+	// window seeing the identical "connection reset by peer" on the
+	// TCP handshake -- an active, persistent reset the whole time, not
+	// a slowly-clearing outage a longer wait would eventually get past.
+	// Re-dial rather than retry a channel on the same dead connection
+	// (VM and this test share package vm, so v.signer is reachable
+	// directly and WaitForSSH replaces v.ssh the same way it did on
+	// first boot) is still the right structure, but SSH cannot explain
+	// *why* the reset is persistent when SSH itself is what is broken.
+	// The guest's serial console is a second channel, logged to this
+	// harness's own disk independent of guest networking entirely --
+	// read it on failure instead of widening the timeout a third time.
 	_ = v.ssh.Close()
-	if err := v.WaitForSSH(ctx, v.signer, 2*time.Minute); err != nil {
-		t.Fatalf("reconnect after ufw reload: %v", err)
+	if err := v.WaitForSSH(ctx, v.signer, 30*time.Second); err != nil {
+		serial, readErr := os.ReadFile(v.serialLog)
+		if readErr != nil {
+			t.Fatalf("reconnect after ufw reload: %v (could not read serial log: %v)", err, readErr)
+		}
+		tail := string(serial)
+		if len(tail) > 4000 {
+			tail = tail[len(tail)-4000:]
+		}
+		t.Fatalf("reconnect after ufw reload: %v\n--- guest serial console, last 4000 bytes ---\n%s", err, tail)
 	}
 
 	stdout, _, err := v.Run(ctx, "sudo iptables -S | wc -l")
