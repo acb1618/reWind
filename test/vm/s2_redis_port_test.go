@@ -5,6 +5,7 @@ package vm
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rewind-project/rewind/internal/model"
 )
@@ -59,14 +60,29 @@ func TestS2_RedisPortExposedPublic(t *testing.T) {
 	if _, stderr, err := v.Run(ctx, "sudo pkill redis-server"); err != nil {
 		t.Fatalf("stop redis-server: %v (%s)", err, stderr)
 	}
-	stdout, _, err := v.Run(ctx, "ss -tln '( sport = :6379 )'")
-	if err != nil {
-		t.Fatalf("check listening sockets after the manual fix: %v", err)
+	// pkill signals and returns immediately; it does not wait for the
+	// target to actually exit and release its socket. redis writes an
+	// RDB snapshot on a clean SIGTERM shutdown before it does, so the
+	// very next command can still see the port listening. Poll instead
+	// of asserting on the first sample.
+	closed := false
+	var lastStdout string
+	for range 20 {
+		stdout, _, err := v.Run(ctx, "ss -tln '( sport = :6379 )'")
+		if err != nil {
+			t.Fatalf("check listening sockets after the manual fix: %v", err)
+		}
+		lastStdout = stdout
+		// ss always prints its column-header line; a data row after it
+		// means something is still listening.
+		if lines := strings.Split(strings.TrimRight(stdout, "\n"), "\n"); len(lines) <= 1 {
+			closed = true
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
 	}
-	// ss always prints its column-header line; a data row after it
-	// means something is still listening.
-	if lines := strings.Split(strings.TrimRight(stdout, "\n"), "\n"); len(lines) > 1 {
-		t.Fatalf("port 6379 is still listening after the manual fix: %s", stdout)
+	if !closed {
+		t.Fatalf("port 6379 is still listening 10s after the manual fix: %s", lastStdout)
 	}
 
 	mark(t, ctx, v, "s2-fixed")

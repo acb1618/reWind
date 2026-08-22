@@ -47,7 +47,19 @@ func TestS9_DiskFullDaemonDegradesHostStaysUp(t *testing.T) {
 	_, _, _ = v.Run(ctx, "sudo systemctl start rewind-snapshot.service")
 
 	if _, _, err := v.Run(ctx, "systemctl is-failed rewind-snapshot.service"); err == nil {
-		t.Fatal("rewind-snapshot.service reports failed; a snapshot failure must exit 0, never mark the unit failed")
+		// cmd/rewind/snapshot.go swallows a failure to collect/persist,
+		// but store.Init errors are a documented exception ("a store
+		// that cannot be opened at all" is genuine misuse, not a
+		// snapshot failure) and propagate as a non-zero exit, which a
+		// oneshot unit reports as failed regardless of what caused it.
+		// Capture the exit status/journal rather than asserting blind,
+		// so a real fix can be scoped to whichever of those two this
+		// actually was instead of guessing.
+		status, _, _ := v.Run(ctx, "systemctl show rewind-snapshot.service "+
+			"--property=ExecMainStatus,ExecMainCode,Result")
+		journal, _, _ := v.Run(ctx, "sudo journalctl -u rewind-snapshot.service --no-pager -n 30")
+		t.Fatalf("rewind-snapshot.service reports failed; a snapshot failure must exit 0, "+
+			"never mark the unit failed. %s\n%s", strings.TrimSpace(status), journal)
 	}
 
 	journal, _, err := v.Run(ctx, "sudo journalctl -u rewind-snapshot.service --no-pager -n 50")

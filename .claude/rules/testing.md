@@ -29,11 +29,17 @@ this checkout just built, and drives it exactly as an operator would.
     on collapse, so there is nothing to replay. The manual fix
     (`ufw reload`) is proven to actually reprogram the kernel table.
     This scenario does not assert "connectivity is cut, then
-    restored" — ufw's deny logic lives in rules jumped to from the
-    built-in INPUT chain, whose underlying policy stays ACCEPT, so a
-    flush removes the *denial* rather than an allow rule and the box
-    stays reachable throughout (which is exactly why the kind is
-    CRITICAL: the flush opens the box, it does not lock anyone out).
+    restored" — but on a fresh `ufw enable`, that assertion would be
+    backwards, not merely inapplicable: ufw's default incoming policy
+    *is* the kernel's INPUT chain policy (DROP, out of the box), and
+    `iptables -F` flushes rules, never chain policy, so a flush under
+    ufw's real default locks a box out rather than opening it,
+    confirmed against a real guest. The setup explicitly forces the
+    INPUT policy to ACCEPT — a deliberate substitution, same pattern as
+    S2's bare process — so the scenario this kind exists to prove (the
+    flush opens the box wide, CRITICAL) is the one actually exercised;
+    this harness has no way to drive a guest that has locked out its
+    own SSH session.
   - S6 (nginx broken twice) — rail 6 (validate before reload) blocks a
     revert whose candidate content is itself invalid, leaving the
     on-disk file and the running service untouched.

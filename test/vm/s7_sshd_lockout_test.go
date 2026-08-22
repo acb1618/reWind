@@ -55,7 +55,9 @@ func TestS7_SSHDLockoutGuardRollsBack(t *testing.T) {
 
 	result := revertApplyJSON(t, ctx, v, change.ID)
 	if result.Pending == nil {
-		t.Fatal("revert result carries no pending confirmation window; the SSH lockout guard should have armed one")
+		t.Fatalf("revert result carries no pending confirmation window; the SSH lockout "+
+			"guard should have armed one. result.Error=%q changes=%+v",
+			result.Error, result.Changes)
 	}
 	token := result.Pending.Token
 	if token == "" {

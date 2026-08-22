@@ -21,21 +21,27 @@ import (
 // the Step 10 plan), rather than an auto-revert the code does not do.
 //
 // It also does not assert "connectivity is cut while flushed, then
-// restored": ufw's deny logic on Ubuntu lives in rules within its own
-// user-defined chains, jumped to from the built-in INPUT chain, whose
-// actual kernel policy is left at ACCEPT. A flush removes ufw's deny
-// rules entirely — including the jump into ufw's own chains — so the
-// built-in ACCEPT policy takes back over and the box stays reachable
-// (indeed wider open, which is exactly why this kind is CRITICAL)
-// rather than dropping the very SSH session this harness needs to
-// keep driving it. This scenario instead asserts SSH reachability
-// held throughout, and that the manual fix genuinely reprograms the
-// kernel table rather than merely looking fixed in a diff.
+// restored": that would be true on Ubuntu's real ufw default, which is
+// exactly the opposite of what earlier reasoning here assumed.
+// `ufw enable`'s "default incoming policy" (DROP, out of the box) is
+// literally the kernel's INPUT chain *policy* -- that is what "default
+// policy" means in netfilter terms -- and `iptables -F` flushes rules,
+// never chain policy. Confirmed against a real guest: flushing under
+// ufw's real default locks the box out, including the SSH session this
+// harness is using to drive it, not the other way round. Since this
+// harness has no way to drive a guest once that happens, the setup
+// below explicitly forces the INPUT policy to ACCEPT so the scenario
+// this kind exists to prove -- a flush opens the box wide, CRITICAL,
+// rather than merely looking like a config change -- is the one
+// actually exercised. This is a deliberate substitution, the same
+// pattern S2 uses for a bare process instead of a container: real, not
+// mocked, just not what a fresh `ufw enable` leaves you with.
 func TestS5_IptablesFlush(t *testing.T) {
 	v, ctx := newScenarioVM(t)
 
 	setupCmd := "sudo ufw --force reset >/dev/null && sudo ufw allow 22/tcp >/dev/null && " +
-		"sudo ufw allow 80/tcp >/dev/null && sudo ufw --force enable >/dev/null"
+		"sudo ufw allow 80/tcp >/dev/null && sudo ufw --force enable >/dev/null && " +
+		"sudo iptables -P INPUT ACCEPT"
 	if _, stderr, err := v.Run(ctx, setupCmd); err != nil {
 		t.Fatalf("configure ufw: %v (%s)", err, stderr)
 	}

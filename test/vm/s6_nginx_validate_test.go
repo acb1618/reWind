@@ -33,17 +33,20 @@ func TestS6_NginxDoubleBrokenConfigBlocksRevert(t *testing.T) {
 	writeRemoteFile(t, ctx, v, nginxConf, firstBroken)
 	mark(t, ctx, v, "s6-first-broken")
 
-	report1 := diffJSON(t, ctx, v)
-	change := findChangeByKind(t, report1, string(model.KindConfigModified))
-
 	writeRemoteFile(t, ctx, v, nginxConf, secondBroken)
 	mark(t, ctx, v, "s6-second-broken")
 
-	// Attempt to revert the (valid -> firstBroken) change while the
-	// file on disk now holds secondBroken. Reverting to firstBroken's
-	// content is itself invalid nginx config, so the install-check-
-	// restore path's `nginx -t` must reject it, leaving secondBroken's
-	// content in place untouched.
+	// Reverting undoes a change by restoring its *before* content, so
+	// the change to target here is (firstBroken -> secondBroken): its
+	// before is firstBroken, which is itself invalid nginx config, so
+	// the install-check-restore path's `nginx -t` must reject it,
+	// leaving secondBroken's content in place untouched. Reverting the
+	// earlier (valid -> firstBroken) change instead would restore
+	// *valid* config -- which legitimately passes `nginx -t` and
+	// applies cleanly, proving nothing about rail 6 at all.
+	report := diffJSON(t, ctx, v)
+	change := findChangeByKind(t, report, string(model.KindConfigModified))
+
 	result := revertApplyJSON(t, ctx, v, change.ID)
 	cr := findChangeResult(t, result, change.ID)
 	if cr.Status != "incomplete" && cr.Status != "not_attempted" {

@@ -3,6 +3,7 @@
 package vm
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -79,7 +80,27 @@ func TestS8_PlantedSecretsNeverReachTheStore(t *testing.T) {
 		t.Fatalf("scan pulled store for non-secret content: %v", err)
 	}
 	if len(nonSecretHits) == 0 {
-		t.Error(`"app.example.com" is not in the store; the gate would be satisfiable by storing nothing`)
+		// Pull the per-file storage/reason `doctor --show-redactions`
+		// already printed above, instead of guessing why: the fixture
+		// has both a secret-bearing line and an unrelated server_name
+		// line in the same file, so this says whether it was demoted
+		// whole (and why) rather than partially redacted as designed.
+		var rr struct {
+			Files []struct {
+				Path    string `json:"path"`
+				Storage string `json:"storage"`
+				Reason  string `json:"reason,omitempty"`
+			} `json:"files"`
+		}
+		detail := stdout
+		if err := json.Unmarshal([]byte(stdout), &rr); err == nil {
+			for _, f := range rr.Files {
+				if strings.Contains(f.Path, "s8-secret.conf") {
+					detail = f.Path + ": storage=" + f.Storage + " reason=" + f.Reason
+				}
+			}
+		}
+		t.Errorf(`"app.example.com" is not in the store; the gate would be satisfiable by storing nothing (doctor: %s)`, detail)
 	}
 
 	mustReachable(t, ctx, v)
