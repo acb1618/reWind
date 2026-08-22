@@ -3,7 +3,6 @@
 package vm
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -105,42 +104,36 @@ func TestS5_IptablesFlush(t *testing.T) {
 		t.Fatalf("ufw reload: %v (%s)", err, stderr)
 	}
 	// Reprogramming both address families' worth of ufw's real ruleset
-	// at once (this scenario now flushes and reloads both) briefly
-	// disrupts the harness's own long-lived SSH session immediately
-	// afterward: confirmed reproducing identically on two independent
-	// VMs (different QEMU versions) at exactly this point, "ssh:
-	// unexpected packet in response to channel open" -- one command
-	// opening a new channel right as ufw reload's rule swap invalidates
-	// conntrack state for the connection carrying it. A brand new
-	// channel shortly after succeeds, so this is a one-time transient
-	// condition to ride out, not a broken connection to give up on.
-	stdout := runWithRetry(t, ctx, v, "sudo iptables -S | wc -l")
+	// at once (this scenario now flushes and reloads both) reliably
+	// kills the harness's own long-lived SSH connection outright:
+	// confirmed reproducing identically on two independent VMs
+	// (different QEMU versions), first as "ssh: unexpected packet in
+	// response to channel open", then as a plain EOF -- both signs of
+	// a genuinely closed connection, not a momentary blip, and
+	// retrying a new channel on the same dead connection just hangs
+	// for minutes per attempt rather than recovering. Re-dial instead
+	// of retrying: VM and this test share package vm, so v.signer is
+	// reachable directly, and WaitForSSH replaces v.ssh with a fresh
+	// connection the same way it did on first boot.
+	_ = v.ssh.Close()
+	if err := v.WaitForSSH(ctx, v.signer, 30*time.Second); err != nil {
+		t.Fatalf("reconnect after ufw reload: %v", err)
+	}
+
+	stdout, _, err := v.Run(ctx, "sudo iptables -S | wc -l")
+	if err != nil {
+		t.Fatalf("count iptables rules after the fix: %v", err)
+	}
 	if strings.TrimSpace(stdout) == "0" {
 		t.Fatal("iptables has no rules after `ufw reload`; the manual fix did not restore anything")
 	}
-	stdout6 := runWithRetry(t, ctx, v, "sudo ip6tables -S | wc -l")
+	stdout6, _, err := v.Run(ctx, "sudo ip6tables -S | wc -l")
+	if err != nil {
+		t.Fatalf("count ip6tables rules after the fix: %v", err)
+	}
 	if strings.TrimSpace(stdout6) == "0" {
 		t.Fatal("ip6tables has no rules after `ufw reload`; the manual fix did not restore the IPv6 side")
 	}
 
 	mustReachable(t, ctx, v)
-}
-
-// runWithRetry runs cmd, retrying a few times on error. It exists for
-// the one command right after `sudo ufw reload` in this file, which
-// has reproduced a transient SSH channel-open failure immediately
-// following that reload -- see the comment at its call site.
-func runWithRetry(t *testing.T, ctx context.Context, v *VM, cmd string) string {
-	t.Helper()
-	var stdout, stderr string
-	var err error
-	for attempt := 0; attempt < 5; attempt++ {
-		stdout, stderr, err = v.Run(ctx, cmd)
-		if err == nil {
-			return stdout
-		}
-		time.Sleep(2 * time.Second)
-	}
-	t.Fatalf("run %q after retrying: %v (%s)", cmd, err, stderr)
-	return ""
 }
