@@ -78,12 +78,23 @@ func TestS7_SSHDLockoutGuardRollsBack(t *testing.T) {
 			} `json:"files"`
 		}
 		if err := json.Unmarshal([]byte(redactOut), &rr); err == nil {
+			// "sshd_config" as a substring also matches every file
+			// under sshd_config.d/ -- print every match rather than
+			// overwriting into one, so a companion file with nothing
+			// wrong can't hide the actual file's entry (as it did on a
+			// prior run: the .d file printed clean while the real
+			// /etc/ssh/sshd_config entry, which is the one that
+			// matters, was silently discarded by the overwrite).
+			var lines []string
 			for _, f := range rr.Files {
 				if strings.Contains(f.Path, "sshd_config") {
-					detail = f.Path + ": storage=" + f.Storage + " reason=" + f.Reason +
-						" redacted_lines=" + strconv.Itoa(f.RedactedLines) +
-						" secret_keys=" + strings.Join(f.SecretKeys, ",")
+					lines = append(lines, f.Path+": storage="+f.Storage+" reason="+f.Reason+
+						" redacted_lines="+strconv.Itoa(f.RedactedLines)+
+						" secret_keys="+strings.Join(f.SecretKeys, ","))
 				}
+			}
+			if len(lines) > 0 {
+				detail = strings.Join(lines, " | ")
 			}
 		}
 		t.Fatalf("revert result carries no pending confirmation window; the SSH lockout "+
