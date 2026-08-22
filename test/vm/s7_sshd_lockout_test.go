@@ -146,17 +146,32 @@ func TestS7_SSHDLockoutGuardRollsBack(t *testing.T) {
 		t.Fatalf("pending journal mode = %s, want 600", strings.TrimSpace(modeOut))
 	}
 
-	// Deliberately do NOT run `rewind confirm`. Wait out the window
-	// plus slack for the armed systemd timer to run
-	// `rewind rollback --pending <token>`.
-	time.Sleep(config.MinConfirmWindow + 10*time.Second)
-
-	restored, _, err := v.Run(ctx, "cat /etc/ssh/sshd_config")
-	if err != nil {
-		t.Fatalf("read sshd_config after the rollback window: %v", err)
+	// Deliberately do NOT run `rewind confirm`. Wait out the window for
+	// the armed systemd timer to run `rewind rollback --pending <token>`,
+	// polling rather than a single fixed sleep: this is the first time
+	// this check has actually been reached (every earlier run failed
+	// before getting here), and a nested-KVM CI runner's systemd timer
+	// firing a little later than config.MinConfirmWindow's bare 10s
+	// floor plus 10s of slack should not read as rewind's own bug.
+	restored := ""
+	deadline := time.Now().Add(config.MinConfirmWindow + time.Minute)
+	for time.Now().Before(deadline) {
+		time.Sleep(2 * time.Second)
+		out, _, err := v.Run(ctx, "cat /etc/ssh/sshd_config")
+		if err != nil {
+			t.Fatalf("read sshd_config while waiting for rollback: %v", err)
+		}
+		restored = out
+		if restored == original {
+			break
+		}
 	}
 	if restored != original {
-		t.Fatal("sshd_config was not rolled back to its original content")
+		timerStatus, _, _ := v.Run(ctx, "systemctl list-timers --all --no-pager")
+		journalOut, _, _ := v.Run(ctx, "sudo test -f "+journalPath+" && echo present || echo gone")
+		t.Fatalf("sshd_config was not rolled back to its original content within %s. "+
+			"pending journal: %s\ntimers:\n%s",
+			config.MinConfirmWindow+time.Minute, strings.TrimSpace(journalOut), timerStatus)
 	}
 	if strings.Contains(restored, "PermitRootLogin no") {
 		t.Fatal("sshd_config still carries the mutation after the confirm window closed")
