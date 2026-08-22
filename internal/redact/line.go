@@ -183,7 +183,7 @@ func scanLine(line string) (hits []lineHit, highEntropy bool) {
 	}
 
 	offset := commentPrefixLen(line)
-	for _, a := range parseAssignments(line[offset:]) {
+	for _, a := range parseAssignments(line[offset:], offset > 0) {
 		a.start += offset
 		a.end += offset
 
@@ -222,7 +222,21 @@ func scanLine(line string) (hits []lineHit, highEntropy bool) {
 // watched set: env and systemd KEY=VALUE, YAML KEY: VALUE, JSON
 // "key": "value", nginx/sshd directives, and k=v tokens embedded in a
 // larger line.
-func parseAssignments(s string) []assignment {
+//
+// isComment is true when s is what came after a stripped comment
+// marker. The strict forms below (=, whole-line :, JSON) still run
+// over comment text, because a credential commented out in one of
+// those exact shapes — "# DB_PASSWORD=hunter2" — is still a
+// credential. The loose directive-form fallback does not: it exists
+// to catch nginx/apache/sshd's unpunctuated "key value" directives,
+// and that same looseness is exactly what lets it misparse ordinary
+// English comment prose as an assignment. A stock sshd_config's own
+// descriptive comments have tripped this in practice — a sentence
+// happens to open with a word sharing a sensitive-key fragment, and
+// the rest of the sentence gets read as its "value" and redacted.
+// Directives are never comments in any of the three formats this
+// fallback targets, so skipping it there loses no real coverage.
+func parseAssignments(s string, isComment bool) []assignment {
 	var out []assignment
 
 	for _, m := range reJSONPair.FindAllStringSubmatchIndex(s, -1) {
@@ -233,7 +247,7 @@ func parseAssignments(s string) []assignment {
 		out = append(out, unwrapEnvironment(s, wholeLineAssignment(s, m)))
 	} else if m := reKVColon.FindStringSubmatchIndex(s); m != nil {
 		out = append(out, wholeLineAssignment(s, m))
-	} else {
+	} else if !isComment {
 		// Directive form: nginx, apache and sshd write "key value",
 		// and the sensitive word is not always the first token —
 		// "proxy_set_header Authorization ..." hides it in second

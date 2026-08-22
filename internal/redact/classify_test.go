@@ -155,6 +155,31 @@ func TestApply_LineRedaction(t *testing.T) {
 			name: "server name survives", file: "nginx.conf",
 			line: "  server_name app.example.com;", keep: "app.example.com",
 		},
+		{
+			// Reproduces a real false positive found on a stock Ubuntu
+			// sshd_config: a comment sentence's first word carries a
+			// trailing period from ending the previous sentence, so the
+			// exact-string nonSecretKeys lookup on "passwordauthentication."
+			// misses the entry for "passwordauthentication" and the loose
+			// directive-form fallback reads the rest of the sentence as
+			// this "key"'s value. The directive-form fallback is now
+			// skipped for comment lines entirely (parseAssignments'
+			// isComment parameter); this line's shape recreates the
+			// wording that tripped it.
+			name: "comment prose is not a directive, even with a sensitive-looking word", file: "sshd_config",
+			line: "# PasswordAuthentication. Note, some vendors ship other defaults.",
+			keep: "some vendors ship other defaults",
+		},
+		{
+			// A second, independent way the same fallback misfired: a
+			// bare word sharing a sensitive fragment ("auth" inside
+			// "authentication") with no punctuation involved at all, so
+			// this case is not fixed by punctuation-stripping alone --
+			// only by not treating comment prose as a directive.
+			name: "comment prose with a bare sensitive-fragment word survives", file: "sshd_config",
+			line: "# authentication is handled entirely via public keys here",
+			keep: "handled entirely via public keys",
+		},
 	}
 
 	for _, tt := range tests {
