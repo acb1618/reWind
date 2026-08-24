@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -41,8 +42,21 @@ func generateSigner() (ssh.Signer, string, error) {
 	return signer, strings.TrimSpace(string(authorizedKey)), nil
 }
 
+// keepAliveInterval is how often an otherwise idle connection is
+// probed. Neither side of this link keeps an idle TCP flow alive on
+// its own: OpenSSH's server defaults to ClientAliveInterval 0, the Go
+// client sends nothing unprompted, and both QEMU's usermode network
+// stack and the guest's own conntrack reap an idle flow well inside
+// the gaps this harness leaves between commands — the 24h soak sleeps
+// twenty minutes between touches. The reaped connection then surfaces
+// as an EOF when the *next* session is opened, which reads like the
+// guest died rather than like nobody said anything for a while.
+const keepAliveInterval = 30 * time.Second
+
 type sshClient struct {
-	client *ssh.Client
+	client    *ssh.Client
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 // dialSSH retries against addr until the guest accepts a connection
@@ -79,15 +93,38 @@ func dialSSH(ctx context.Context, addr string, signer ssh.Signer, timeout time.D
 			time.Sleep(time.Second)
 			continue
 		}
-		return &sshClient{client: ssh.NewClient(sshConn, chans, reqs)}, nil
+		c := &sshClient{client: ssh.NewClient(sshConn, chans, reqs), done: make(chan struct{})}
+		go c.keepAlive()
+		return c, nil
 	}
 	return nil, fmt.Errorf("vm: dial ssh %s: timed out after %s (last error: %w)", addr, timeout, lastErr)
+}
+
+// keepAlive probes the connection until it is closed or the probe
+// fails. A failed probe means the connection is already gone, and
+// there is nothing useful to do about it here — the caller that next
+// tries to use it gets a real error describing its own operation,
+// which is far more legible than one raised from a background loop.
+func (c *sshClient) keepAlive() {
+	ticker := time.NewTicker(keepAliveInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-c.done:
+			return
+		case <-ticker.C:
+			if _, _, err := c.client.SendRequest("keepalive@openssh.com", true, nil); err != nil {
+				return
+			}
+		}
+	}
 }
 
 func (c *sshClient) Close() error {
 	if c == nil || c.client == nil {
 		return nil
 	}
+	c.closeOnce.Do(func() { close(c.done) })
 	return c.client.Close()
 }
 

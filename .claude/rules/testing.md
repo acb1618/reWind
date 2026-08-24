@@ -44,7 +44,19 @@ this checkout just built, and drives it exactly as an operator would.
     `ip6 filter` — ufw's complete, separate IPv6 chains — untouched,
     confirmed against a real guest by a differ that correctly refused
     to collapse the change while IPv6 rules genuinely still remained.
-    The scenario flushes both families.
+    The scenario flushes both families. `ufw reload` then restores
+    ufw's real defaults, INPUT policy DROP included, which undoes the
+    ACCEPT substitution the setup depends on and locks the harness out
+    — permanently, not slowly; three CI runs were spent widening
+    timeouts against what turned out to be a steady state. So the fix
+    runs **detached**, captures `iptables -S`/`ip6tables -S` to files
+    on the guest, and only then tears the ruleset back down to hand
+    the SSH channel back. Every assertion reads a capture taken before
+    that hand-back, so it judges ufw's reload and never the harness's
+    own substitution. Rule counts count `-A` lines, not output lines:
+    a fully flushed table still prints its three `-P` policy lines, so
+    counting lines would let "the fix restored something" pass on a
+    table where it restored nothing.
   - S6 (nginx broken twice) — rail 6 (validate before reload) blocks a
     revert whose candidate content is itself invalid, leaving the
     on-disk file and the running service untouched.

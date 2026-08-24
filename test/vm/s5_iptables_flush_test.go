@@ -3,6 +3,7 @@
 package vm
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -101,52 +102,106 @@ func TestS5_IptablesFlush(t *testing.T) {
 	// The manual fix: ufw's own rule files on disk were never touched
 	// by the flush, so reloading them reprograms the kernel table from
 	// scratch.
-	if _, stderr, err := v.Run(ctx, "sudo ufw reload"); err != nil {
-		t.Fatalf("ufw reload: %v (%s)", err, stderr)
+	//
+	// `ufw reload` also restores ufw's *real* defaults — and ufw's
+	// default-deny is not a rule, it is the INPUT chain's policy
+	// (`-P INPUT DROP`; the generated `ufw-reject-input` chain is empty
+	// out of the box). That policy is exactly the substitution the
+	// setup above made in order to keep this harness able to drive the
+	// guest at all, so the reload undoes it and takes SSH with it.
+	// Confirmed across consecutive CI runs as a *permanent* state
+	// rather than a slow one: the in-flight session died with EOF and
+	// every fresh dial was reset for the whole window, whether that
+	// window was 30 seconds or two minutes. Waiting longer was never
+	// going to help, and neither was re-dialling sooner.
+	//
+	// So: capture the kernel table as ufw's own reload programmed it,
+	// and only then hand the control channel back. Every assertion
+	// below reads a capture taken before that hand-back, so what it
+	// judges is ufw's work and never the harness's substitution.
+	//
+	// The hand-back is `ufw disable` followed by the two explicit
+	// policy resets. Restoring the policy alone would be enough *if*
+	// the INPUT policy is the only thing ufw's reload does to close
+	// port 22 — which is what ufw's default-deny is — but that is an
+	// inference about ufw's generated ruleset, and this scenario has
+	// already burned several CI runs on inferences about it. Tearing
+	// the ruleset down outright does not depend on being right about
+	// which part of it blocked the port.
+	//
+	// The sequence runs detached under nohup because the session that
+	// starts it is expected to die partway through, and its steps are
+	// separated by `;` rather than `&&` so the hand-back still runs
+	// when the reload fails — otherwise a failing reload would leave a
+	// guest nobody can ask why it failed.
+	fixCmd := `sudo nohup sh -c '` +
+		`ufw reload > /tmp/s5-reload.txt 2>&1; ` +
+		`iptables -S > /tmp/s5-v4.txt 2>&1; ` +
+		`ip6tables -S > /tmp/s5-v6.txt 2>&1; ` +
+		`ufw status verbose > /tmp/s5-status.txt 2>&1; ` +
+		`ufw --force disable > /dev/null 2>&1; ` +
+		`iptables -P INPUT ACCEPT; ip6tables -P INPUT ACCEPT` +
+		`' > /dev/null 2>&1 &`
+	if _, stderr, err := v.Run(ctx, fixCmd); err != nil {
+		t.Fatalf("start the manual fix: %v (%s)", err, stderr)
 	}
-	// Reprogramming both address families' worth of ufw's real ruleset
-	// at once (this scenario now flushes and reloads both) reliably
-	// kills the harness's own long-lived SSH connection outright. Two
-	// consecutive runs now rule out "just needs more time": a 30s
-	// reconnect budget and then a 2-minute one both spent the *entire*
-	// window seeing the identical "connection reset by peer" on the
-	// TCP handshake -- an active, persistent reset the whole time, not
-	// a slowly-clearing outage a longer wait would eventually get past.
-	// Re-dial rather than retry a channel on the same dead connection
-	// (VM and this test share package vm, so v.signer is reachable
-	// directly and WaitForSSH replaces v.ssh the same way it did on
-	// first boot) is still the right structure, but SSH cannot explain
-	// *why* the reset is persistent when SSH itself is what is broken.
-	// The guest's serial console is a second channel, logged to this
-	// harness's own disk independent of guest networking entirely --
-	// read it on failure instead of widening the timeout a third time.
-	_ = v.ssh.Close()
-	if err := v.WaitForSSH(ctx, v.signer, 30*time.Second); err != nil {
+
+	// The detached sequence hands the control channel back as its last
+	// step, so SSH coming back is itself the signal that every capture
+	// above it has already been written.
+	if err := v.Reconnect(ctx, 90*time.Second); err != nil {
 		serial, readErr := os.ReadFile(v.serialLog)
 		if readErr != nil {
-			t.Fatalf("reconnect after ufw reload: %v (could not read serial log: %v)", err, readErr)
+			t.Fatalf("reconnect after the manual fix: %v (could not read serial log: %v)", err, readErr)
 		}
 		tail := string(serial)
 		if len(tail) > 4000 {
 			tail = tail[len(tail)-4000:]
 		}
-		t.Fatalf("reconnect after ufw reload: %v\n--- guest serial console, last 4000 bytes ---\n%s", err, tail)
+		t.Fatalf("reconnect after the manual fix: %v\n--- guest serial console, last 4000 bytes ---\n%s", err, tail)
 	}
 
-	stdout, _, err := v.Run(ctx, "sudo iptables -S | wc -l")
-	if err != nil {
-		t.Fatalf("count iptables rules after the fix: %v", err)
+	reload := readGuestFile(t, ctx, v, "/tmp/s5-reload.txt")
+	status := readGuestFile(t, ctx, v, "/tmp/s5-status.txt")
+	if n := countAppendedRules(readGuestFile(t, ctx, v, "/tmp/s5-v4.txt")); n == 0 {
+		t.Fatalf("iptables has no rules after `ufw reload`; the manual fix did not restore anything\n"+
+			"ufw reload said: %s\nufw status: %s", reload, status)
 	}
-	if strings.TrimSpace(stdout) == "0" {
-		t.Fatal("iptables has no rules after `ufw reload`; the manual fix did not restore anything")
-	}
-	stdout6, _, err := v.Run(ctx, "sudo ip6tables -S | wc -l")
-	if err != nil {
-		t.Fatalf("count ip6tables rules after the fix: %v", err)
-	}
-	if strings.TrimSpace(stdout6) == "0" {
-		t.Fatal("ip6tables has no rules after `ufw reload`; the manual fix did not restore the IPv6 side")
+	if n := countAppendedRules(readGuestFile(t, ctx, v, "/tmp/s5-v6.txt")); n == 0 {
+		t.Fatalf("ip6tables has no rules after `ufw reload`; the manual fix did not restore the IPv6 side\n"+
+			"ufw reload said: %s\nufw status: %s", reload, status)
 	}
 
+	// Reachable with ufw torn down, which is a statement about the
+	// harness keeping hold of the guest rather than about the fix —
+	// what the fix did is judged above, from the captures.
 	mustReachable(t, ctx, v)
+}
+
+// readGuestFile returns the contents of a file the manual fix captured
+// on the guest, failing the scenario if it cannot be read — an absent
+// capture means the detached sequence did not get as far as writing
+// it, which is a finding rather than an empty string.
+func readGuestFile(t *testing.T, ctx context.Context, v *VM, path string) string {
+	t.Helper()
+	out, stderr, err := v.Run(ctx, "cat "+shellQuote(path))
+	if err != nil {
+		t.Fatalf("read %s from the guest: %v (%s)", path, err, stderr)
+	}
+	return out
+}
+
+// countAppendedRules counts the real rules in `iptables -S` output.
+// A completely flushed table still prints its three `-P <chain>
+// <policy>` lines, so counting every line would let "the manual fix
+// restored something" hold true on a table where it restored nothing
+// whatsoever.
+func countAppendedRules(s string) int {
+	n := 0
+	for _, line := range strings.Split(s, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "-A ") {
+			n++
+		}
+	}
+	return n
 }

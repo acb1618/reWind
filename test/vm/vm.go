@@ -78,6 +78,22 @@ func (v *VM) WaitForSSH(ctx context.Context, signer ssh.Signer, timeout time.Dur
 	return nil
 }
 
+// Reconnect drops the cached SSH connection and dials a fresh one,
+// reusing the signer the guest was provisioned with. Keepalives (see
+// ssh.go) stop an idle connection from being reaped, but a scenario
+// that deliberately reprograms the guest's own firewall — and a soak
+// measured in wall-clock days, where one dropped TCP flow is a harness
+// event rather than a product failure — still needs a way to rebuild
+// the control channel instead of reporting the first EOF as the box
+// being gone.
+func (v *VM) Reconnect(ctx context.Context, timeout time.Duration) error {
+	if v.ssh != nil {
+		_ = v.ssh.Close()
+		v.ssh = nil
+	}
+	return v.WaitForSSH(ctx, v.signer, timeout)
+}
+
 // Run executes cmd on the guest and returns its stdout/stderr
 // separately, plus any non-zero exit from cmd itself.
 func (v *VM) Run(ctx context.Context, cmd string) (stdout, stderr string, err error) {

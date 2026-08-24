@@ -44,7 +44,20 @@ func TestSoak_24Hour(t *testing.T) {
 		// own 15-minute timer.
 		touchCmd := `sudo sh -c 'echo "# soak $(date -u +%s)" >> /etc/hosts'`
 		if _, stderr, err := v.Run(ctx, touchCmd); err != nil {
-			t.Fatalf("touch watched file: %v (%s)", err, stderr)
+			// A single dropped TCP flow across a wall-clock day is a
+			// harness event, not a product failure, and it must not be
+			// reported as one: rebuild the control channel once and
+			// only give up if the guest is genuinely gone. Keepalives
+			// (see ssh.go) are what stop the twenty-minute sleep below
+			// from causing this in the first place; this is the belt to
+			// their braces, over a window long enough that "unlikely"
+			// stops being a useful word.
+			if rerr := v.Reconnect(ctx, 60*time.Second); rerr != nil {
+				t.Fatalf("touch watched file: %v (%s); reconnect also failed: %v", err, stderr, rerr)
+			}
+			if _, stderr, err := v.Run(ctx, touchCmd); err != nil {
+				t.Fatalf("touch watched file after reconnect: %v (%s)", err, stderr)
+			}
 		}
 		if !v.Reachable(ctx, 15*time.Second) {
 			t.Fatal("guest became unreachable mid-soak")
