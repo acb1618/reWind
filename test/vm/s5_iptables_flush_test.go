@@ -129,19 +129,33 @@ func TestS5_IptablesFlush(t *testing.T) {
 	// the ruleset down outright does not depend on being right about
 	// which part of it blocked the port.
 	//
-	// The sequence runs detached under nohup because the session that
-	// starts it is expected to die partway through, and its steps are
-	// separated by `;` rather than `&&` so the hand-back still runs
-	// when the reload fails — otherwise a failing reload would leave a
-	// guest nobody can ask why it failed.
-	fixCmd := `sudo nohup sh -c '` +
+	// The sequence must survive the SSH session that starts it ending
+	// partway through, and `nohup ... &` alone does not do that: nohup
+	// only blocks SIGHUP, but the session ends almost instantly here
+	// (the whole point of `&` is to return immediately), and closing
+	// an SSH session tears down its login scope -- systemd-logind
+	// reaps every process still in that cgroup, nohup'd or not. That
+	// is a different kill path than SIGHUP and nohup has no defence
+	// against it. Confirmed against a real guest: `s5-reload.txt` was
+	// written (the reload step ran) but `s5-status.txt`, three steps
+	// later in the same script, was not -- the detached process was
+	// killed mid-sequence, not merely slow.
+	//
+	// systemd-run instead launches the sequence as its own transient
+	// unit under system.slice, entirely outside the login session's
+	// scope, so it has nothing to do with whether or how the SSH
+	// channel that requested it goes away. Steps stay separated by
+	// `;` rather than `&&` so the hand-back still runs when the reload
+	// fails -- otherwise a failing reload would leave a guest nobody
+	// can ask why it failed.
+	fixCmd := `sudo systemd-run --unit=s5-manual-fix --collect -- sh -c '` +
 		`ufw reload > /tmp/s5-reload.txt 2>&1; ` +
 		`iptables -S > /tmp/s5-v4.txt 2>&1; ` +
 		`ip6tables -S > /tmp/s5-v6.txt 2>&1; ` +
 		`ufw status verbose > /tmp/s5-status.txt 2>&1; ` +
 		`ufw --force disable > /dev/null 2>&1; ` +
 		`iptables -P INPUT ACCEPT; ip6tables -P INPUT ACCEPT` +
-		`' > /dev/null 2>&1 &`
+		`'`
 	if _, stderr, err := v.Run(ctx, fixCmd); err != nil {
 		t.Fatalf("start the manual fix: %v (%s)", err, stderr)
 	}
