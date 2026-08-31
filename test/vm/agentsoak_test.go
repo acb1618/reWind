@@ -47,12 +47,12 @@ func TestAgentSoak_30Day(t *testing.T) {
 		days = n
 	}
 
-	v, _ := newScenarioVM(t)
-	// newScenarioVM's context is capped at ten minutes, which is right
-	// for a scenario and useless here.
-	ctx, cancel := context.WithTimeout(context.Background(),
-		time.Duration(days)*24*time.Hour+2*time.Hour)
-	defer cancel()
+	// The guest, not just the context driving it, has to live for the
+	// whole month: newScenarioVMFor's lifetime is QEMU's own, so asking
+	// for a scenario's ten minutes and then running commands under a
+	// longer context of one's own would leave the kernel killed on the
+	// first day and every later failure describing the wrong thing.
+	v, ctx := newScenarioVMFor(t, time.Duration(days)*24*time.Hour+2*time.Hour)
 
 	for _, cmd := range agentSoakProvision {
 		if _, stderr, err := v.Run(ctx, cmd); err != nil {

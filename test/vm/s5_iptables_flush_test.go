@@ -4,11 +4,14 @@ package vm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/rewind-project/rewind/internal/model"
 )
@@ -148,32 +151,36 @@ func TestS5_IptablesFlush(t *testing.T) {
 	// `;` rather than `&&` so the hand-back still runs when the reload
 	// fails -- otherwise a failing reload would leave a guest nobody
 	// can ask why it failed.
+	//
+	// The last step is a sentinel, and it is what the harness waits
+	// for. Reconnecting cannot serve as that signal: `systemd-run`
+	// returns the instant the unit is queued, before it has run a
+	// single command, and SSH is still perfectly healthy at that
+	// moment -- so a reconnect succeeds immediately and proves only
+	// that the guest was reachable, which it already was. Reading the
+	// captures then races the unit that is still writing them, which
+	// is exactly the failure seen in CI: `s5-reload.txt` present
+	// (its redirect had been created) and `s5-status.txt`, two steps
+	// later, not yet there.
 	fixCmd := `sudo systemd-run --unit=s5-manual-fix --collect -- sh -c '` +
 		`ufw reload > /tmp/s5-reload.txt 2>&1; ` +
 		`iptables -S > /tmp/s5-v4.txt 2>&1; ` +
 		`ip6tables -S > /tmp/s5-v6.txt 2>&1; ` +
 		`ufw status verbose > /tmp/s5-status.txt 2>&1; ` +
 		`ufw --force disable > /dev/null 2>&1; ` +
-		`iptables -P INPUT ACCEPT; ip6tables -P INPUT ACCEPT` +
+		`iptables -P INPUT ACCEPT; ip6tables -P INPUT ACCEPT; ` +
+		`touch /tmp/s5-done` +
 		`'`
 	if _, stderr, err := v.Run(ctx, fixCmd); err != nil {
 		t.Fatalf("start the manual fix: %v (%s)", err, stderr)
 	}
 
-	// The detached sequence hands the control channel back as its last
-	// step, so SSH coming back is itself the signal that every capture
-	// above it has already been written.
-	if err := v.Reconnect(ctx, 90*time.Second); err != nil {
-		serial, readErr := os.ReadFile(v.serialLog)
-		if readErr != nil {
-			t.Fatalf("reconnect after the manual fix: %v (could not read serial log: %v)", err, readErr)
-		}
-		tail := string(serial)
-		if len(tail) > 4000 {
-			tail = tail[len(tail)-4000:]
-		}
-		t.Fatalf("reconnect after the manual fix: %v\n--- guest serial console, last 4000 bytes ---\n%s", err, tail)
-	}
+	// Between the reload and the hand-back the guest drops the control
+	// channel, so waiting for the sentinel means surviving that: an
+	// exit status says the guest answered and the file is not there
+	// yet, anything else says the channel is gone and has to be
+	// rebuilt before the question can be asked again.
+	waitForGuestFile(t, ctx, v, "/tmp/s5-done", 3*time.Minute)
 
 	reload := readGuestFile(t, ctx, v, "/tmp/s5-reload.txt")
 	status := readGuestFile(t, ctx, v, "/tmp/s5-status.txt")
@@ -190,6 +197,57 @@ func TestS5_IptablesFlush(t *testing.T) {
 	// harness keeping hold of the guest rather than about the fix —
 	// what the fix did is judged above, from the captures.
 	mustReachable(t, ctx, v)
+}
+
+// waitForGuestFile polls the guest until path exists, rebuilding the
+// SSH control channel whenever the guest stops answering — which is
+// the normal course of events here, since the sequence being waited on
+// reprograms the firewall the harness is talking through. A remote exit
+// status is the guest answering "not yet" and never a reason to
+// reconnect; every other error is the channel itself being gone.
+//
+// On timeout it dumps the guest's serial console, because by then the
+// interesting question is what the guest was doing rather than which
+// file was missing.
+func waitForGuestFile(t *testing.T, ctx context.Context, v *VM, path string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	var last error
+	// Reconnect leaves the VM with no client at all when it fails, so
+	// the connected flag is what keeps the next iteration from running
+	// a command through it. Asking again over a channel that is still
+	// down is not merely useless, it is a nil dereference.
+	connected := true
+	for time.Now().Before(deadline) {
+		if !connected {
+			if err := v.Reconnect(ctx, 20*time.Second); err != nil {
+				last = err
+				time.Sleep(2 * time.Second)
+				continue
+			}
+			connected = true
+		}
+		_, _, err := v.Run(ctx, "test -f "+shellQuote(path))
+		if err == nil {
+			return
+		}
+		last = err
+		var exitErr *ssh.ExitError
+		if !errors.As(err, &exitErr) {
+			connected = false
+			continue
+		}
+		time.Sleep(2 * time.Second)
+	}
+	detail := ""
+	if serial, readErr := os.ReadFile(v.serialLog); readErr == nil {
+		tail := string(serial)
+		if len(tail) > 4000 {
+			tail = tail[len(tail)-4000:]
+		}
+		detail = "\n--- guest serial console, last 4000 bytes ---\n" + tail
+	}
+	t.Fatalf("%s never appeared within %s; last error: %v%s", path, timeout, last, detail)
 }
 
 // readGuestFile returns the contents of a file the manual fix captured

@@ -3,6 +3,8 @@
 package vm
 
 import (
+	"context"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -28,14 +30,30 @@ func TestSoak_24Hour(t *testing.T) {
 		t.Skip("set REWIND_VM_SOAK=1 to run the 24h soak (see .github/workflows/soak.yml)")
 	}
 
-	v, ctx := newScenarioVM(t)
+	// The guest has to outlive the soak itself. `newScenarioVM`'s
+	// ten-minute lifetime is also QEMU's, so booting under it would have
+	// the kernel killed twenty-three hours before the last assertion —
+	// and the first thing the test would notice is an EOF from SSH,
+	// which reads as "the box died" rather than "the harness shot it".
+	// The slack is for the setup and the closing assertions; it stays
+	// inside the workflow's own `go test -timeout 25h` so an overrun
+	// fails here, with a message, rather than as a test-binary timeout.
+	const soakDuration = 24 * time.Hour
+	const soakSlack = 30 * time.Minute
+	const touchInterval = 20 * time.Minute
+	// commandBudget bounds one guest command. The soak context is a day
+	// wide, which is right for the guest and useless as a per-command
+	// timeout: a single wedged `sudo` would otherwise hang the run until
+	// the test binary's own timeout killed it with nothing to show.
+	const commandBudget = 60 * time.Second
 
-	if _, stderr, err := v.Run(ctx, "sudo systemctl enable --now rewind.timer rewind.service"); err != nil {
-		t.Fatalf("enable rewind.timer/rewind.service: %v (%s)", err, stderr)
+	v, ctx := newScenarioVMFor(t, soakDuration+soakSlack)
+
+	if err := runBounded(ctx, v, commandBudget,
+		"sudo systemctl enable --now rewind.timer rewind.service"); err != nil {
+		t.Fatalf("enable rewind.timer/rewind.service: %v", err)
 	}
 
-	const soakDuration = 24 * time.Hour
-	const touchInterval = 20 * time.Minute
 	deadline := time.Now().Add(soakDuration)
 
 	for time.Now().Before(deadline) {
@@ -43,7 +61,7 @@ func TestSoak_24Hour(t *testing.T) {
 		// to debounce and fire on, on top of the interval trigger's
 		// own 15-minute timer.
 		touchCmd := `sudo sh -c 'echo "# soak $(date -u +%s)" >> /etc/hosts'`
-		if _, stderr, err := v.Run(ctx, touchCmd); err != nil {
+		if err := runBounded(ctx, v, commandBudget, touchCmd); err != nil {
 			// A single dropped TCP flow across a wall-clock day is a
 			// harness event, not a product failure, and it must not be
 			// reported as one: rebuild the control channel once and
@@ -53,10 +71,10 @@ func TestSoak_24Hour(t *testing.T) {
 			// their braces, over a window long enough that "unlikely"
 			// stops being a useful word.
 			if rerr := v.Reconnect(ctx, 60*time.Second); rerr != nil {
-				t.Fatalf("touch watched file: %v (%s); reconnect also failed: %v", err, stderr, rerr)
+				t.Fatalf("touch watched file: %v; reconnect also failed: %v", err, rerr)
 			}
-			if _, stderr, err := v.Run(ctx, touchCmd); err != nil {
-				t.Fatalf("touch watched file after reconnect: %v (%s)", err, stderr)
+			if err := runBounded(ctx, v, commandBudget, touchCmd); err != nil {
+				t.Fatalf("touch watched file after reconnect: %v", err)
 			}
 		}
 		if !v.Reachable(ctx, 15*time.Second) {
@@ -65,7 +83,7 @@ func TestSoak_24Hour(t *testing.T) {
 		time.Sleep(touchInterval)
 	}
 
-	journal, _, err := v.Run(ctx, "sudo journalctl -u rewind.service --no-pager")
+	journal, err := outputBounded(ctx, v, commandBudget, "sudo journalctl -u rewind.service --no-pager")
 	if err != nil {
 		t.Fatalf("read rewind.service journal: %v", err)
 	}
@@ -73,7 +91,7 @@ func TestSoak_24Hour(t *testing.T) {
 		t.Fatalf("rewind.service journal shows a panic during the soak:\n%s", journal)
 	}
 
-	restartsOut, _, err := v.Run(ctx, "systemctl show rewind.service --property=NRestarts --value")
+	restartsOut, err := outputBounded(ctx, v, commandBudget, "systemctl show rewind.service --property=NRestarts --value")
 	if err != nil {
 		t.Fatalf("read NRestarts: %v", err)
 	}
@@ -82,11 +100,36 @@ func TestSoak_24Hour(t *testing.T) {
 		t.Fatalf("rewind.service restarted %s times during the soak, want at most 1", restarts)
 	}
 
-	sizeOut, _, err := v.Run(ctx, "sudo du -sb /var/lib/rewind | cut -f1")
+	sizeOut, err := outputBounded(ctx, v, commandBudget, "sudo du -sb /var/lib/rewind | cut -f1")
 	if err != nil {
 		t.Fatalf("measure store size: %v", err)
 	}
 	t.Logf("store size after the 24h soak: %s bytes", strings.TrimSpace(sizeOut))
 
 	mustReachable(t, ctx, v)
+}
+
+// outputBounded runs one command against the guest under its own
+// timeout, carved out of the soak's day-wide context, and returns its
+// stdout. Any stderr the command produced is folded into the error, so
+// a caller reporting the failure never has to carry a second value it
+// only uses on the sad path.
+func outputBounded(ctx context.Context, v *VM, budget time.Duration, cmd string) (string, error) {
+	cmdCtx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	stdout, stderr, err := v.Run(cmdCtx, cmd)
+	if err != nil {
+		if s := strings.TrimSpace(stderr); s != "" {
+			return stdout, fmt.Errorf("%w (%s)", err, s)
+		}
+		return stdout, err
+	}
+	return stdout, nil
+}
+
+// runBounded is outputBounded for a command run for its effect rather
+// than its output.
+func runBounded(ctx context.Context, v *VM, budget time.Duration, cmd string) error {
+	_, err := outputBounded(ctx, v, budget, cmd)
+	return err
 }

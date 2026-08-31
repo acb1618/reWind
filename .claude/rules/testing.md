@@ -83,6 +83,24 @@ this checkout just built, and drives it exactly as an operator would.
     (never deleted), and starts a fresh one. This is the capability
     that motivated adding `doctor --repair` in this same step; see
     `internal/store/repair.go`.
+- **A scenario's context is its guest's lifetime.** `boot` starts
+  QEMU with `exec.CommandContext`, so the context
+  `newScenarioVMFor` returns is what keeps the kernel alive — when
+  it expires the guest is SIGKILLed, and the first symptom is an
+  EOF from SSH that reads exactly like the box having died on its
+  own. Anything measured in hours asks `newScenarioVMFor` for a
+  lifetime covering the whole run; handing a long context to
+  `v.Run` while the guest was booted under a short one buys
+  nothing. This is what failed the nightly `24h-soak` every night:
+  a 24-hour test on a guest with a ten-minute lifetime, dying at
+  its first post-sleep command.
+- **Nothing waits on a detached guest sequence by reconnecting.**
+  `systemd-run` returns as soon as the unit is queued, while SSH is
+  still healthy, so a reconnect succeeds immediately and proves
+  only that the guest was already reachable — the reads that
+  follow then race a unit still writing its captures. S5 waits for
+  a sentinel file the sequence touches last, tolerating the
+  connection loss in between.
 - **CI gate names, exactly as they appear in
   `.github/workflows/ci.yml` and `.github/workflows/soak.yml`:**
   `lint`, `test`, `secret-gate`, `revert-rails`, `vm-integration`

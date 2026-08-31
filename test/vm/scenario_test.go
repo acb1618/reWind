@@ -39,24 +39,58 @@ func rewindBinaryPath(t *testing.T) string {
 	return path
 }
 
-// newScenarioVM boots a fresh copy-on-write overlay of the current
+// scenarioLifetime bounds an ordinary scenario end to end: the guest
+// process, every command run against it, and the setup that built it.
+// Ten minutes is generous for a scenario that finishes in thirty
+// seconds and short enough that a wedged one cannot hold a CI job.
+const scenarioLifetime = 10 * time.Minute
+
+// scenarioSetupBudget bounds only the setup steps — fetching or
+// building the base image, cutting the overlay, building the seed ISO,
+// waiting for the guest's first SSH. These are bounded separately from
+// the guest's own lifetime because a soak legitimately wants a guest
+// that lives for a day, and never wants a base-image build that hangs
+// for one.
+const scenarioSetupBudget = 10 * time.Minute
+
+// newScenarioVM boots a scenario guest with the ordinary
+// ten-minute lifetime. See newScenarioVMFor.
+func newScenarioVM(t *testing.T) (*VM, context.Context) {
+	t.Helper()
+	return newScenarioVMFor(t, scenarioLifetime)
+}
+
+// newScenarioVMFor boots a fresh copy-on-write overlay of the current
 // Ubuntu version's base image (building and caching the base first if
 // this is the first scenario in the run to need it) and waits for SSH.
 // Cleanup shuts the guest down and discards the overlay unconditionally
 // — whether the scenario passed or failed, nothing about a scenario VM
 // outlives its test.
-func newScenarioVM(t *testing.T) (*VM, context.Context) {
+//
+// lifetime bounds the returned context, and that context is also QEMU's
+// own — `boot` starts the guest with `exec.CommandContext`, so when it
+// expires the kernel gets a SIGKILL, not a shutdown. A caller that runs
+// longer than the lifetime it asked for therefore does not merely see
+// its commands fail: its guest is already gone, and the first symptom
+// is an EOF from SSH that reads exactly like the box having died on its
+// own. Any test measured in hours must ask for a lifetime that covers
+// the whole run — passing a long-lived context to `v.Run` while the
+// guest was booted under a short one buys nothing.
+func newScenarioVMFor(t *testing.T, lifetime time.Duration) (*VM, context.Context) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), lifetime)
 	t.Cleanup(cancel)
 
-	basePath, err := buildBaseImage(ctx, *ubuntuVersion, rewindBinaryPath(t))
+	setupCtx, setupCancel := context.WithTimeout(ctx, scenarioSetupBudget)
+	defer setupCancel()
+
+	basePath, err := buildBaseImage(setupCtx, *ubuntuVersion, rewindBinaryPath(t))
 	if err != nil {
 		t.Fatalf("build/get base image for %s: %v", *ubuntuVersion, err)
 	}
 
 	workDir := t.TempDir()
-	overlay, err := newOverlay(ctx, workDir, basePath)
+	overlay, err := newOverlay(setupCtx, workDir, basePath)
 	if err != nil {
 		t.Fatalf("create overlay: %v", err)
 	}
@@ -67,7 +101,7 @@ func newScenarioVM(t *testing.T) (*VM, context.Context) {
 		t.Fatalf("generate ssh signer: %v", err)
 	}
 	seedISO := filepath.Join(workDir, "seed.iso")
-	if err := buildSeedISO(ctx, seedISO, scenarioUserDataTmpl,
+	if err := buildSeedISO(setupCtx, seedISO, scenarioUserDataTmpl,
 		cloudInitParams{Hostname: "rewind-scenario", SSHPublicKey: pubLine}); err != nil {
 		t.Fatalf("build seed iso: %v", err)
 	}
@@ -94,7 +128,7 @@ func newScenarioVM(t *testing.T) (*VM, context.Context) {
 		}
 	})
 
-	if err := v.WaitForSSH(ctx, signer, 3*time.Minute); err != nil {
+	if err := v.WaitForSSH(setupCtx, signer, 3*time.Minute); err != nil {
 		t.Fatalf("scenario vm never came up: %v", err)
 	}
 	return v, ctx
