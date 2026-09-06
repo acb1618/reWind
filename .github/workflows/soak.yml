@@ -7,8 +7,10 @@ name: 24h-soak
 # unboundedly, does the fsevent trigger keep firing correctly hours
 # in). See .claude/rules/testing.md and BUILD-PLAN-rewind.md Step 10.
 on:
-  schedule:
-    - cron: "0 3 * * *"
+  # Schedule disabled: the nightly run was burning the free-tier
+  # Actions quota (each run is a ~6h+ wall-clock VM soak). Re-add a
+  # `schedule:` trigger here when that's wanted again; until then,
+  # this only runs via manual `workflow_dispatch`.
   workflow_dispatch: {}
 
 permissions:
